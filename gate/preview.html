@@ -1,0 +1,351 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<title>QueryTroll · dbt + Snowflake and BigQuery SQL cost gate</title>
+<style>
+*{box-sizing:border-box}
+:root{
+  --stone:#f5f5f1;--cobalt:#163D87;--copper:#BD592A;
+  --ink:#172c44;--muted:#58636c;--border:#d8d7cf;--paper:#fff;
+  --rust:#a04422;--green:#23684e;--mono:ui-monospace,"SFMono-Regular",Consolas,monospace
+}
+body{margin:0;background:var(--stone);color:var(--ink);font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif;font-variant-numeric:tabular-nums}
+main,.nav{width:min(1260px,93%);margin:auto}
+nav{border-bottom:1px solid var(--border);background:#faf9f5}
+.nav,.actions,.brand,button,.badge,.tabs,.label,.runner,.section,.info,.filename,.seg,.foot,.title,.readout,.metric,.counts,.toolbar{display:flex;align-items:center}
+.section,.nav,.foot,.toolbar{justify-content:space-between;gap:12px}
+.nav{min-height:62px}
+.brand{width:max-content;color:var(--cobalt);font-size:25px;line-height:1;letter-spacing:-1.4px;font-weight:750;gap:5px}
+svg{width:17px;height:17px;flex-shrink:0;stroke:currentColor;fill:none;stroke-linecap:round;stroke-linejoin:round;stroke-width:1.8}
+.label{border-left:1px solid var(--border);padding-left:20px;margin-left:12px;font:13px/1.6 var(--mono);color:var(--muted);gap:9px;overflow-wrap:anywhere}
+.actions{gap:10px}
+.runner{gap:6px;font-size:12px;color:var(--muted);margin-right:10px;white-space:nowrap}
+.runner svg{color:var(--green)}
+h1,h2,h3,p{margin:0}
+h1{font-size:26px;line-height:1.2;letter-spacing:-1.25px}
+h2{font-size:16px;letter-spacing:-.45px}
+h3{font-size:16px}
+button{font:inherit;color:var(--cobalt);background:var(--paper);border:1px solid #cbccc7;border-radius:6px;cursor:pointer;font-size:13px;font-weight:600;gap:8px;justify-content:center;padding:9px 14px}
+button:hover{background:#eeede8}
+button:focus-visible,summary:focus-visible{outline:3px solid var(--copper);outline-offset:2px}
+.primary{background:var(--cobalt);border-color:#162f4f;color:white;box-shadow:inset 0 1px #ffffff26,0 2px 3px #1c30411a}
+.primary:hover{background:#142f50}
+.BLOCK{--tone:var(--rust);--fill:#fbe9df;--ring:#edc8b4}
+.WARN{--tone:#855300;--fill:#fcf2d6;--ring:#e9d8a8}
+.PASS{--tone:var(--green);--fill:#e7f3ec;--ring:#c5dfd1}
+.badge{font:700 11px/1.4 var(--mono);letter-spacing:.5px;gap:6px;background:var(--fill);border:1px solid var(--ring);color:var(--tone);width:max-content;padding:3px 8px;border-radius:5px;display:inline-flex;vertical-align:middle}
+.badge svg{width:13px;height:13px;stroke-width:2.2}
+
+.card{background:var(--paper);border:1px solid var(--border);border-radius:10px;box-shadow:0 2px 4px #26200b06,0 1px 1px #26200b05;min-width:0}
+.console{margin-top:12px}
+.intro{display:grid;grid-template-columns:minmax(0,1fr);align-items:center;overflow:hidden;border-radius:9px 9px 0 0;background:#fcfaf4}
+.projection{padding:10px 0 10px 30px;min-width:0}
+h1 span{display:block;color:var(--rust)}
+.eyebrow,.metric header,.labels{font:600 11px/1.5 var(--mono);color:var(--muted);text-transform:uppercase;letter-spacing:1.1px}
+.eyebrow{display:flex;gap:10px;align-items:center;color:var(--cobalt);letter-spacing:1.2px}
+.eyebrow:before{content:"";height:3px;width:25px;background:var(--copper)}
+.title{gap:16px;flex-wrap:wrap;margin-bottom:7px}
+.title .badge{font-size:13px;letter-spacing:1px;padding:4px 10px;color:white;background:var(--tone);border-color:var(--tone)}
+.title svg{width:16px;height:16px}
+.readout{color:var(--cobalt);align-items:baseline;flex-wrap:wrap;margin:7px 0 5px;font-size:clamp(42px,4.6vw,64px);font-weight:700;line-height:1.08;letter-spacing:-.055em}
+#monthly{overflow-wrap:anywhere}
+.unit{font:normal .4em/1 var(--mono);letter-spacing:-.05em;color:var(--muted);margin-left:7px}
+.subtitle{font-size:13px;color:var(--muted);line-height:1.7}
+.delta{font-weight:650;display:inline-flex;vertical-align:bottom;align-items:center;gap:5px}
+.up{color:var(--rust)}.down{color:var(--green)}
+.metrics{display:grid;grid-template-columns:1fr 1fr 1.1fr 1.55fr;border-top:1px solid var(--border);padding:8px 0}
+.metric{gap:15px;padding:0 26px;min-width:0;overflow-wrap:anywhere}
+.metric+.metric{border-left:1px solid var(--border)}
+.metric>svg{color:var(--copper);width:23px;height:23px}
+.metric header{letter-spacing:.75px}
+.value{display:flex;align-items:center;flex-wrap:wrap;gap:14px;font-size:21px;letter-spacing:-.6px;font-weight:650;line-height:1.35}
+.dot{background:currentColor;width:7px;height:7px;border-radius:50%;display:inline-block;margin-right:5px}
+.counts{gap:11px;flex-wrap:wrap;font:600 12px/1.4 var(--mono);letter-spacing:0}
+.counts span{color:var(--tone)}
+.toolbar{margin:0 0 8px;border-bottom:1px solid var(--border)}
+.tabs{gap:28px}
+.tabs button{background:none;border:0;border-bottom:3px solid transparent;padding:12px 2px 10px;border-radius:0;color:var(--muted);font-size:14px;min-height:48px}
+.tabs button[aria-pressed=true]{color:var(--cobalt);border-color:var(--copper)}
+.tabs button:hover{color:var(--rust)}
+#subtitle{font-size:12px;color:var(--muted)}
+
+.layout{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);align-items:stretch;gap:18px}
+.section{min-height:48px;padding:8px 19px;border-bottom:1px solid var(--border);flex-wrap:wrap}
+.seg{padding:3px;border-radius:6px;background:#eeede7;gap:2px}
+.seg button{font-size:12px;border:1px solid transparent;padding:3px 12px;background:none;border-radius:4px;color:var(--muted)}
+.seg button[aria-pressed=true]{background:var(--paper);color:var(--ink);border-color:var(--border);box-shadow:0 1px 3px #292a2512}
+.grid{display:grid;align-items:center;grid-template-columns:minmax(0,1.85fr) .65fr .85fr 1.25fr 14px;gap:12px;padding:0 19px;width:100%}
+.labels{background:#f8f7f2;min-height:34px}
+.grid>:nth-child(4){text-align:right}
+.model{min-height:51px;border:0;border-top:1px solid #e5e3db;border-radius:0;font-weight:500;text-align:left;padding-block:9px}
+.model[aria-pressed=true]{background:#f7ede4;box-shadow:inset 3px 0 var(--copper)}
+.filename{font-weight:600;gap:9px;min-width:0;overflow-wrap:anywhere}
+.filename svg{color:#788592}
+.model[aria-pressed=true] svg{color:var(--rust)}
+.model>svg{color:#889198;width:14px}
+.size{font:600 12px var(--mono);color:var(--muted)}
+.cost{font-size:13px;font-weight:650;overflow-wrap:anywhere}
+.track{height:4px;margin-top:6px;background:#e4e4df;border-radius:2px;display:block}
+.bar{display:block;background:var(--cobalt);height:100%;border-radius:2px}
+.model[aria-pressed=true] .bar{background:var(--copper)}
+.total{font-weight:650;border-top:1px solid var(--border);min-height:48px;font-size:13px}
+.total span:first-child{grid-column:span 3}.total .cost{text-align:right}
+#detail h2{overflow-wrap:anywhere;min-width:0}
+.detailBody{padding:8px 19px}
+.path,code,pre{font:12px/1.5 var(--mono);overflow-wrap:anywhere;white-space:pre-wrap}
+.path{color:var(--muted);font-size:11.5px;margin-bottom:6px}
+.stats{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;margin-bottom:7px}
+.stats div{font-size:12px;color:var(--muted);overflow-wrap:anywhere}
+.stats strong{display:block;font-size:15px;color:var(--ink);margin-top:2px}
+.stats div+div{border-left:1px solid var(--border);padding-left:15px}
+.issue{display:flex;align-items:center;gap:7px;color:var(--tone);font-weight:650;font-size:13px}
+.issue svg{width:16px;height:16px}
+.diff{border:1px solid var(--border);border-radius:5px;margin:5px 0 7px;padding:4px 0;background:#f9f8f4;max-height:220px;overflow:auto}
+.diff span{display:block;padding:0 12px}
+.del{color:#963d22;background:#fbe9df}.add{color:var(--green);background:#e1f1e8}
+.fixTitle{font-weight:600;font-size:12px;display:flex;align-items:center;gap:6px;color:var(--green)}
+.fixTitle svg{width:15px;height:15px}
+.fixCode{color:#244433;background:#edf5ee;border:1px solid #cfded2;padding:7px 12px;border-radius:5px;margin:6px 0}
+details{margin-top:4px}
+summary{font-size:12.5px;font-weight:550;cursor:pointer;color:var(--cobalt)}
+details p,.empty{font-size:13px;color:var(--muted);margin:9px 0;overflow-wrap:anywhere}
+.foot{font-size:12px;color:var(--muted);padding:6px 1px;flex-wrap:wrap}
+.info{gap:7px}
+.domain{font:12px var(--mono);border-left:1px solid var(--border);margin-left:10px;padding-left:16px}
+[hidden]{display:none!important}
+#pr{max-width:900px;margin:auto}
+.comment{padding:22px 26px;overflow-wrap:anywhere}
+.comment h3{margin-bottom:12px;font-size:19px}
+.impact{display:inline-block;padding:4px 9px;border-radius:5px;color:var(--cobalt);background:#eeede7}
+.comment p{margin-top:5px;color:var(--muted)}
+.entry{border-top:1px solid var(--border);padding:16px 0 8px;margin-top:18px}
+.entry b{color:var(--tone)}
+.comment code,.comment pre{background:var(--stone);border-radius:5px;padding:2px 5px}
+.comment pre{padding:12px}
+.fix{margin-top:6px}.note{font-size:12px;padding-top:18px}
+#raw{margin:0;padding:24px;line-height:1.65}
+@media(max-width:1220px){.runner .engines{display:none}}
+@media(max-width:1100px){
+  .layout{grid-template-columns:1fr}
+  .metric{padding:0 14px;gap:9px}
+  .metric .value{gap:7px}
+  .nav{flex-wrap:wrap;padding-bottom:10px;gap:0}
+  .nav .actions:first-child{width:100%}
+  .nav .actions:last-child{flex:1}
+  .runner{margin-right:auto}
+  .projection{padding-left:22px}
+  .title{gap:9px}
+  h1{font-size:25px}
+}
+@media(max-width:960px){
+  h1{font-size:clamp(21px,2.65vw,25px)}
+  .title .badge{font-size:11px;padding:3px 7px}
+  .metrics{grid-template-columns:1fr 1.5fr;row-gap:18px}
+  .metric:nth-child(odd){border:0}
+  #subtitle{display:none}
+}
+@media(max-width:740px){
+  .intro{grid-template-columns:1fr}
+  .projection{padding:20px 16px}
+  .readout{font-size:clamp(36px,10.5vw,48px)}
+  .metric>svg{display:none}
+  .value{gap:4px 12px}
+  .nav{display:grid;grid-template-columns:1fr auto;gap:8px}
+  .nav .actions{display:contents}
+  .runner{grid-row:1;grid-column:2;margin:0;justify-self:end}
+  .label{grid-column:span 2;margin:-6px 0 3px;padding:0;border:0;font-size:12px}
+  .nav button{font-size:12px;padding:9px}
+}
+@media(max-width:640px){
+  .brand{font-size:22px}
+  h1{font-size:clamp(19px,5.7vw,24px)}
+  .title .badge{font-size:11px;padding:3px 6px}
+  .eyebrow{font-size:10px}
+  .metric{padding:0 11px}
+  .metric header{font-size:10px;letter-spacing:.5px}
+  .value{font-size:18px}
+  .counts{font-size:10px;gap:5px}
+  .dot{width:5px;height:5px;margin-right:3px}
+  .grid{grid-template-columns:minmax(0,1.45fr) 78px minmax(0,1fr);padding-inline:10px;gap:5px}
+  .grid:not(.total)>:nth-child(2),.grid>:nth-child(5),.filename svg{display:none}
+  .total span:first-child{grid-column:span 2}
+  .section{padding:12px}
+  .model,.cost,.filename{font-size:12px}
+  .labels{font-size:10px}
+  .tabs{gap:15px}
+  .tabs button{font-size:12px}
+  .detailBody{padding:13px}
+  .stats div+div{padding-left:7px}
+  .stats strong{font-size:13px}
+  .seg button{padding:4px 7px}
+  h2{font-size:15px}
+  .comment{padding:15px}
+  .stats{gap:5px}
+  .foot{font-size:11px}
+  .foot .info{flex-wrap:wrap}
+  .foot .info:last-child{width:100%}
+  .domain{margin-left:auto;padding:0;border:0;font-size:11px}
+}
+@media(max-width:370px){
+  .nav{grid-template-columns:minmax(0,1fr) minmax(0,1.35fr)}
+  .brand{font-size:19px}
+  .projection{padding-inline:12px}
+  h1{font-size:clamp(17px,5.6vw,20px)}
+  .subtitle,.foot{font-size:10.5px}
+  .counts{font-size:9px}
+  .metric{padding-inline:8px}
+  .foot .info{flex-wrap:nowrap}
+  .foot .info:last-child{flex-wrap:wrap}
+  .nav button{padding:8px 3px;gap:4px;font-size:11px}
+  .runner{font-size:11px}
+  .tabs{gap:8px}
+  .tabs button{font-size:11px}
+}
+.policy:not(:empty){color:var(--cobalt);font-size:13px;margin:0 0 10px}
+.calibration{color:var(--cobalt);font-weight:600}
+</style>
+<nav>
+  <div class="nav">
+    <div class="actions">
+      <div class="brand">QueryTroll</div>
+      <div class="label"><i data-i="branch"></i>@@LABEL@@</div>
+    </div>
+    <div class="actions">
+      <span class="runner"><i data-i="shield"></i><span class="engines">Snowflake + BigQuery ·</span> Local runner</span>
+      <button id="export"><i data-i="download"></i>Export JSON</button>
+      <button class="primary" id="copy"><i data-i="copy"></i>Copy PR comment</button>
+    </div>
+  </div>
+</nav>
+<main>
+<section class="console card">
+  <div class="intro">
+    <div class="projection">
+      <div class="title"><div class="eyebrow"><span id="edition"></span></div><span id="status"></span></div>
+      <h1>@@HEADLINE@@</h1>
+      <div class="readout"><span id="monthly"></span><span class="unit">/mo</span></div>
+      <p class="subtitle" id="change"></p>
+    </div>
+
+  </div>
+  <div class="metrics" id="metrics"></div>
+</section>
+<div class="toolbar">
+  <div class="tabs">
+    <button id="overview" aria-pressed="true"><i data-i="chart"></i>Model breakdown</button>
+    <button id="comment" aria-pressed="false"><i data-i="bubble"></i>PR comment</button>
+  </div>
+  <span id="subtitle"></span>
+</div>
+<div class="policy">@@NOTICES@@</div>
+<section id="panel" class="layout">
+<div class="card"><div class="section"><h2>Cost by model</h2><div class="seg"><button id="month" aria-pressed="true">Monthly</button><button id="run" aria-pressed="false">Per run</button></div></div>
+<div class="grid labels"><span>Model</span><span>Size</span><span>Gate</span><span id="priceTitle">Cost / mo</span><span></span></div>
+<div id="rows"></div></div>
+<div class="card" id="detail" aria-live="polite"></div>
+</section>
+<section id="pr" class="card" hidden><div class="section"><h2 class="info"><i data-i="bubble"></i>PR comment</h2><div class="seg"><button id="preview" aria-pressed="true">Preview</button><button id="source" aria-pressed="false">Markdown</button></div></div>
+<div class="comment" id="rendered">@@COMMENT@@</div><pre id="raw" hidden>@@MARKDOWN@@</pre></section>
+<div class="foot"><div class="info" id="basis"></div><div class="info"><i data-i="lock"></i>No database connection or uploads</div></div>
+</main>
+<script type="application/json" id="data">@@REPORT@@</script>
+<script>
+'use strict';
+const $=id=>document.getElementById(id),data=JSON.parse($('data').textContent),models=data.models,t=data.totals;
+const paths={
+ BLOCK:'M8 2h8l6 6v8l-6 6H8l-6-6V8z M12 7v6m0 4v.1',
+ WARN:'M12 3 1.8 21h20.4z M12 9v4m0 4v.1',
+ PASS:'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0 M7.5 12l3 3 6-6',
+ shield:'M12 2 3.7 5.4V11q0 7 8.3 11 8.3-4 8.3-11V5.4z M8 12l3 3 5-6',
+ branch:'M6 3v12m3 3c9 0 9-7 9-9M9 18a3 3 0 1 1-6 0 3 3 0 1 1 6 0M21 6a3 3 0 1 1-6 0 3 3 0 1 1 6 0',
+ download:'M12 2v13m-5-5 5 5 5-5M3 15v6h18v-6',
+ copy:'M8 8h13v13H8zM16 5V3H3v13h2',
+ dollar:'M12 2v20m5-16h-7a3 3 0 0 0 0 6h4a3 3 0 0 1 0 6H6',
+ bolt:'M13 2 3 14h8l-1 8 11-13h-9z',
+ db:'M3 6a9 3.5 0 1 1 18 0 9 3.5 0 1 1-18 0v12a9 3.5 0 0 0 18 0V6M3 12a9 3.5 0 0 0 18 0',
+ layers:'M12 2 2 7l10 5 10-5zM2 12l10 5 10-5M2 17l10 5 10-5',
+ chart:'M4 4v16h17M9 15v-4m5 4V4m5 11V8',
+ bubble:'M3 3h18v14H9l-6 5z M8 8h8m-8 4h5',
+ file:'M5 2h9l5 5v15H5zM14 2v6h5M9 12h6m-6 4h4',
+ arrow:'m9 6 6 6-6 6',
+ trend:'M3 17l6-6 4 4 8-9m-7 0h7v7',
+ lock:'M5 10h14v11H5zM8 10V7a4 4 0 1 1 8 0v3m-4 5v2',
+ info:'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0 M12 11v5m0-9v.1',
+ fix:'m4 20 13-13 3 3L7 23zM7 3v5m-2.5-2.5h5M19 16v5m-2.5-2.5h5'
+};
+const icon=i=>'<svg aria-hidden="true" viewBox="0 0 24 24"><path d="'+paths[i]+'"/></svg>';
+document.querySelectorAll('[data-i]').forEach(i=>i.outerHTML=icon(i.dataset.i));
+const esc=x=>String(x).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
+const usd=x=>x.toLocaleString('en-US',{style:'currency',currency:'USD'});
+const num=x=>x.toLocaleString('en-US',{maximumFractionDigits:3});
+const volume=x=>x>=1000?num(x/1000)+' TB':num(x)+' GB';
+const badge=s=>'<span class="badge '+s+'">'+icon(s)+s+'</span>';
+const change=x=>x===null?'Comparison unavailable':'<span class="delta '+(x>0?'up':x<0?'down':'')+'">'+(x>0?icon('trend')+'+':x<0?'−':'')+usd(Math.abs(x))+'</span> vs. base';
+const metric=(i,title,value)=>'<div class="metric">'+icon(i)+'<div><header>'+title+'</header><div class="value">'+value+'</div></div></div>';
+const bigquery=data.engine==='bigquery';
+let selected=0,monthly=true;
+const count=s=>models.filter(m=>m.status===s).length;
+$('edition').textContent=data.plan+' · '+data.mode+(data.simulated?' · Local simulation':'')+(data.plan==='free'?' · Top 3':'');
+$('status').innerHTML=badge(data.status);
+$('monthly').textContent=usd(t.monthly_usd);
+$('change').innerHTML=(t.partial?'Known reads only':change(t.monthly_delta))+(data.calibration?' · <span class="calibration">'+esc(data.calibration)+'</span>':' · Projected compute');
+$('subtitle').textContent=data.mode==='advisory'?'Advisory only · No merge block':({BLOCK:'Resolve blocking findings before merge.',WARN:'Review warnings before merge.',PASS:'No policy findings.'})[data.status];
+$('metrics').innerHTML=metric('dollar','Cost / run',usd(t.usd_per_run))+
+ (bigquery?metric('bolt','Billed / run',volume(t.billed_bytes/1e9)):metric('bolt','Credits / run',num(t.credits_per_run)))+
+ metric('db','Scanned / run',volume(t.gb_scanned))+
+ metric('layers','Models reviewed',models.length+'<div class="counts">'+['BLOCK','WARN','PASS'].map(s=>'<span class="'+s+'"><i class="dot"></i>'+count(s)+' '+s.toLowerCase()+'</span>').join('')+'</div>');
+$('basis').innerHTML=icon('info')+(bigquery?'BigQuery on-demand · '+usd(data.usd_per_tib)+'/TiB · ':'Snowflake · '+usd(data.usd_per_credit)+'/credit · ')+data.days_per_month+'-day month.';
+function toggles(a,b,first){
+ $(a).setAttribute('aria-pressed',first);$(b).setAttribute('aria-pressed',!first);
+}
+function draw(){
+ const field=monthly?'monthly_usd':'usd_per_run';
+ toggles('month','run',monthly);
+ $('priceTitle').textContent=monthly?'Cost / mo':'Cost / run';
+ $('rows').innerHTML=models.map((m,i)=>{
+ const h=m.head,v=h[field],width=t[field]?100*v/t[field]:0;
+ return '<button class="grid model" aria-pressed="'+(i===selected)+'"><span class="filename">'+icon('file')+esc(m.name)+'</span><span class="size">'+esc(h.size)+'</span>'+badge(m.status)+'<span class="cost">'+usd(v)+'<span class="track"><span class="bar" style="width:'+width+'%"></span></span></span>'+icon('arrow')+'</button>'
+ }).join('')+'<div class="grid total"><span>'+(t.partial?'Known reads only':'Total projected cost')+'</span><span class="cost">'+usd(t[field])+'</span></div>';
+ document.querySelectorAll('.model').forEach((btn,i)=>btn.onclick=()=>{
+   selected=i;document.querySelectorAll('.model').forEach((b,j)=>b.setAttribute('aria-pressed',j===i));detail();
+   if(innerWidth<=1100)$('detail').scrollIntoView({block:'nearest'});
+ });
+ detail();
+}
+function detail(){
+ const m=models[selected];
+ if(!m){$('detail').innerHTML='<div class="section">No changed SQL models.</div>';return}
+ const h=m.head,f=h.findings[0],diff=m.diff?m.diff.split('\n').slice(3).filter((l,i)=>i||l.trim()).map(line=>'<span class="'+(line[0]==='-'?'del':line[0]==='+'?'add':'')+'">'+esc(line||' ')+'</span>').join(''):'';
+ const stats=(label,val)=>'<div>'+label+'<strong>'+val+'</strong></div>';
+ const issue=x=>'<div class="issue '+x.level+'">'+icon(x.level)+esc(x.title)+'</div>';
+ const fix=x=>'<div class="fixTitle">'+icon('fix')+'Suggested fix</div><pre class="fixCode">'+esc(x.fix)+'</pre>';
+ $('detail').innerHTML='<div class="section"><h2 class="filename">'+icon('file')+esc(m.name)+'.sql</h2>'+badge(m.status)+'</div>'+
+ '<div class="detailBody"><p class="path">'+esc(m.path)+'</p><div class="stats">'+stats('Scan / run',volume(h.gb_scanned))+stats('Runs / day',num(h.runs_per_day))+stats('Cost / run',usd(h.usd_per_run))+'</div>'+
+ (f?issue(f):m.budget_note?issue({level:m.status,title:m.budget_note}):h.target_unknown?'<div class="issue WARN">Missing incremental destination size</div>':m.hidden?'More findings outside the top three':'<div class="issue PASS">'+icon('PASS')+'No policy findings</div>')+
+ (diff?'<pre class="diff">'+diff+'</pre>':'<p class="empty">No SQL diff available.</p>')+(f?fix(f):'')+
+ (h.findings.length>1?'<details><summary>'+ (h.findings.length-1)+' more finding'+(h.findings.length===2?'':'s')+'</summary>'+h.findings.slice(1).map(x=>issue(x)+'<p>'+esc(x.detail)+'</p>'+fix(x)).join('')+'</details>':'')+
+ '<details><summary>Cost calculation</summary><p>'+(bigquery?
+ h.sources.map(s=>esc(s.name)+' · '+num(s.billed_bytes)+' billed bytes'+(s.gb_scanned<s.gb?' (filtered)':'')).join('<br>')+'</p><p>'+num(h.billed_bytes)+' bytes/run at '+usd(data.usd_per_tib)+'/TiB × '+h.runs_per_day+' runs/day × '+data.days_per_month+' days':
+ esc(h.warehouse)+' ('+h.size+') · '+num(h.credits_per_hour)+' credits/hour</p><p>'+h.sources.map(s=>esc(s.name)+' · '+num(s.gb_scanned)+' GB'+(s.gb_scanned<s.gb?' (filtered)':'')).join('<br>')+'</p><p>'+num(h.gb_scanned)+' GB × '+num(h.work_factor)+' work factor ÷ '+num(h.gb_per_second)+' GB/s · '+h.minimum_seconds+'s minimum</p><p>'+h.seconds+'s → '+num(h.credits_per_run)+' credits/run × '+h.runs_per_day+' runs/day × '+data.days_per_month+' days × '+usd(data.usd_per_credit))+' = '+usd(h.monthly_usd)+'/mo</p><p>'+change(m.monthly_delta)+'</p></details></div>';
+}
+$('month').onclick=()=>{monthly=true;draw()};$('run').onclick=()=>{monthly=false;draw()};
+function view(main){toggles('overview','comment',main);$('panel').hidden=!main;$('pr').hidden=main}
+function format(preview){toggles('preview','source',preview);$('rendered').hidden=!preview;$('raw').hidden=preview}
+$('overview').onclick=()=>view(true);$('comment').onclick=()=>view(false);
+$('preview').onclick=()=>format(true);$('source').onclick=()=>format(false);
+$('export').onclick=()=>{
+ const link=document.createElement('a');link.download='report.json';
+ link.href=URL.createObjectURL(new Blob([$('data').textContent+'\n'],{type:'application/json'}));
+ link.click();setTimeout(()=>URL.revokeObjectURL(link.href),1000);
+};
+$('copy').onclick=async()=>{
+ try{await navigator.clipboard.writeText($('raw').textContent);$('copy').innerHTML=icon('PASS')+'Copied';
+ setTimeout(()=>$('copy').innerHTML=icon('copy')+'Copy PR comment',1800)}
+ catch{view(false);format(false);getSelection().selectAllChildren($('raw'));$('copy').textContent='Press Ctrl / Cmd + C';
+ setTimeout(()=>$('copy').innerHTML=icon('copy')+'Copy PR comment',3000)}
+};
+draw();
+</script>
+</html>

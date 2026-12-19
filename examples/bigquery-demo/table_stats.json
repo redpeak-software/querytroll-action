@@ -1,0 +1,4 @@
+[
+  {"table_catalog":"demo-project","table_schema":"raw","table_name":"events","total_logical_bytes":"1099511627776","total_rows":"900000000","total_partitions":"365"},
+  {"table_catalog":"demo-project","table_schema":"raw","table_name":"regions","total_logical_bytes":"1000000","total_rows":"400","total_partitions":"0"}
+]

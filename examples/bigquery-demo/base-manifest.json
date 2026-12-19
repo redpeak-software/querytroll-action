@@ -1,0 +1,34 @@
+{
+  "metadata": {
+    "adapter_type": "bigquery"
+  },
+  "nodes": {
+    "model.bigquery_demo.events_rollup": {
+      "name": "events_rollup",
+      "resource_type": "model",
+      "original_file_path": "models/events_rollup.sql",
+      "depends_on": {
+        "nodes": [
+          "source.bigquery_demo.raw.events",
+          "source.bigquery_demo.raw.regions"
+        ]
+      },
+      "config": {
+        "materialized": "table"
+      },
+      "raw_code": "{{ config(materialized='table') }}\nselect e.event_date, e.id, r.region_name\nfrom {{ source('raw', 'events') }} as e\njoin {{ source('raw', 'regions') }} as r on e.region_id = r.id\nwhere e.event_date >= date_sub(current_date(), interval 1 day)\n"
+    }
+  },
+  "sources": {
+    "source.bigquery_demo.raw.events": {
+      "name": "events",
+      "source_name": "raw",
+      "relation_name": "`demo-project`.`raw`.`events`"
+    },
+    "source.bigquery_demo.raw.regions": {
+      "name": "regions",
+      "source_name": "raw",
+      "relation_name": "`demo-project`.`raw`.`regions`"
+    }
+  }
+}

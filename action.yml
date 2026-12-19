@@ -1,0 +1,93 @@
+name: QueryTroll SQL Cost Gate
+description: Check local SQL model changes. QueryTroll is not affiliated with or endorsed by Snowflake, Google Cloud, dbt Labs, or GitHub.
+branding:
+  icon: activity
+  color: orange
+inputs:
+  engine:
+    description: snowflake or bigquery (defaults to manifest adapter, then snowflake)
+    required: false
+  manifest:
+    description: Local head manifest.json
+    required: true
+  metadata:
+    description: Local cost metadata JSON
+    required: true
+  base-manifest:
+    description: Local base manifest.json with raw_code
+    required: false
+  diff:
+    description: Local unified diff of changed dbt SQL models
+    required: false
+  project:
+    description: Optional head SQL root, otherwise read manifest raw_code
+    required: false
+  output:
+    description: Private runner-local output directory
+    required: false
+  table-stats:
+    description: Local table_stats.json
+    required: false
+  mode:
+    description: Only advisory mode is available
+    default: advisory
+    required: false
+  fail-on:
+    description: Legacy compatibility input. Ignored in Free. Warnings always exit 0.
+    default: BLOCK
+    required: false
+outputs:
+  status:
+    description: PASS, WARN or ERROR
+    value: ${{ steps.gate.outputs.status }}
+  exit-code:
+    description: Original CLI exit code
+    value: ${{ steps.gate.outputs.code }}
+runs:
+  using: composite
+  steps:
+    - id: gate
+      shell: bash
+      env:
+        QT_ENGINE: ${{ inputs.engine }}
+        HEAD_PATH: ${{ inputs.manifest }}
+        META_PATH: ${{ inputs.metadata }}
+        BASE_PATH: ${{ inputs.base-manifest }}
+        DIFF_PATH: ${{ inputs.diff }}
+        PROJECT_PATH: ${{ inputs.project }}
+        REPORT_DIR: ${{ inputs.output }}
+        QT_TABLE_STATS: ${{ inputs.table-stats }}
+        QT_MODE: ${{ inputs.mode }}
+      run: |
+        set -euo pipefail
+        umask 077
+        runner_error() {
+          printf 'status=ERROR\ncode=3\n' >> "$GITHUB_OUTPUT"
+          echo "QueryTroll ERROR"
+          echo "$1" >&2
+          exit 3
+        }
+        command -v python3 >/dev/null || runner_error "Install Python 3.10+ as python3."
+        if [[ "${QT_MODE:-}" != advisory ]]; then
+          runner_error "Only advisory mode is available."
+        fi
+        if [[ -z "${REPORT_DIR:-}" && -z "${RUNNER_TEMP:-}" ]]; then
+          runner_error "Set RUNNER_TEMP or provide an output directory."
+        fi
+        args=(--manifest "$HEAD_PATH" --metadata "$META_PATH" --output "${REPORT_DIR:-$RUNNER_TEMP/querytroll}")
+        if [[ -n "${QT_ENGINE:-}" ]]; then args+=(--engine "$QT_ENGINE"); fi
+        if [[ -n "$BASE_PATH" ]]; then args+=(--base-manifest "$BASE_PATH"); fi
+        if [[ -n "$DIFF_PATH" ]]; then args+=(--diff "$DIFF_PATH"); fi
+        if [[ -n "$PROJECT_PATH" ]]; then args+=(--project "$PROJECT_PATH"); fi
+        if [[ -n "${QT_TABLE_STATS:-}" ]]; then args+=(--table-stats "$QT_TABLE_STATS"); fi
+        if [[ -n "${QT_MODE:-}" ]]; then args+=(--mode "$QT_MODE"); fi
+        code=0
+        verdict=$(python3 -I -B -S "$GITHUB_ACTION_PATH/run.py" "${args[@]}") || code=$?
+        case "$code" in
+          0) if [[ "$verdict" == "QueryTroll WARN" ]]; then status=WARN; else status=PASS; fi ;;
+          *) status=ERROR ;;
+        esac
+        if [[ "$verdict" != "QueryTroll $status" ]]; then status=ERROR; code=3; fi
+        printf 'status=%s\ncode=%s\n' "$status" "$code" >> "$GITHUB_OUTPUT"
+        echo "QueryTroll $status"
+        exit "$code"

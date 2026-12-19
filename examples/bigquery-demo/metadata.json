@@ -1,0 +1,8 @@
+{
+  "runs_per_day": 24,
+  "days_per_month": 30,
+  "tables": {
+    "demo-project.raw.events": {"gb": 800, "filtered_gb": 4, "partition_field": "event_date", "column_count": 48},
+    "demo-project.raw.regions": {"gb": 0.001}
+  }
+}

@@ -1,0 +1,26 @@
+{
+  "usd_per_credit": 3,
+  "runs_per_day": 4,
+  "days_per_month": 30,
+  "default_warehouse": "TRANSFORM_M",
+  "warehouses": {
+    "DEV_XS": {"size":"XS", "gb_per_second":0.5},
+    "TRANSFORM_M": {"size":"M", "gb_per_second":2},
+    "CORE_L": {"size":"L", "gb_per_second":4},
+    "BUILD_XL": {"size":"XL", "gb_per_second":6},
+    "BUILD_2XL": {"size":"2XL", "gb_per_second":9}
+  },
+  "tables": {
+    "RAW.APP.EVENTS": {"BYTES":8640000000000, "cluster_keys":["event_date"], "filtered_gb":240},
+    "RAW.ORDERS": {"gb":1620, "cluster_keys":["created_at"], "filtered_gb":390},
+    "RAW.CAMPAIGNS": {"gb":12},
+    "RAW.SESSIONS": {"gb":720},
+    "RAW.CUSTOMERS": {"gb":8},
+    "RAW.PAYMENTS": {"gb":360}
+  },
+  "schedules": {
+    "model.analytics.fct_events":12,
+    "model.analytics.fct_attribution":16,
+    "model.analytics.dim_customers":24
+  }
+}

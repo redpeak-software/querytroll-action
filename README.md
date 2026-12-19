@@ -1,0 +1,53 @@
+# QueryTroll Free
+
+See what a dbt change could cost before merging it. Try three local reports with synthetic Snowflake and BigQuery models. QueryTroll reads local files, runs no SQL, and needs no warehouse login, Python packages or API keys.
+
+## Run the sample
+
+Use Linux with Bash, Python 3.10 or newer, unzip and sha256sum. Put querytroll-free.zip and SHA256SUMS.txt together in an empty folder. Check the digest against an independently trusted copy before running the code. Open a terminal there and run this block.
+
+```bash
+(
+  set -eu
+  sha256sum --check SHA256SUMS.txt
+  mkdir .ci
+  unzip -q querytroll-free.zip -d .ci
+  cd .ci/querytroll
+  bash demo.sh
+)
+```
+
+Already extracted? Open the querytroll folder in a terminal and run `bash demo.sh`. Each run prints fresh local paths. Open each index.html in a browser.
+
+| Report | Expected | What to check |
+| --- | --- | --- |
+| proposed | WARN | Select fct_events. Losing the incremental filter adds a projected $5,040 per month for this model. The full proposal adds $6,616.80. |
+| baseline | PASS | Four original Snowflake models. No matching findings in the sample. |
+| bigquery | WARN | Select events_rollup. The partition filter is missing and a cross join appears. The projected change is $4,483.62 per month. |
+
+Each result is an estimate from synthetic sizes, schedules and rates. The report shows at most three findings across all selected models. Check Models reviewed before relying on a result. PASS can mean zero selected models. WARN and PASS both exit 0. Invalid input or a missing parser exits 3 without a verdict. Delete the printed report folders after use.
+
+## Optional local Action
+
+In a trusted Linux checkout, place the extracted folder at .ci/querytroll. A job with Python 3.10+ available as python3 can use this step after checkout. Give the job read-only access and use no credentials for the sample.
+
+```yaml
+- name: Review synthetic dbt changes
+  uses: ./.ci/querytroll
+  with:
+    mode: advisory
+    manifest: .ci/querytroll/examples/manifest.json
+    base-manifest: .ci/querytroll/examples/base-manifest.json
+    metadata: .ci/querytroll/examples/account_usage.json
+    table-stats: .ci/querytroll/examples/table_stats.json
+```
+
+Expect QueryTroll WARN. The Action writes private files to $RUNNER_TEMP/querytroll. It does not publish comments or artifacts. This Free build only advises. It cannot enforce a merge policy. Existing workflows can keep the legacy fail-on input. Free ignores that input, even when set to WARN. Use a new output folder for each run and discard outputs on an error.
+
+## Try a trusted dbt project
+
+Run `python3 -I -B -S run.py --help` inside querytroll. Replace the two sample manifests and metadata with current, trusted artifacts for one repository. Include matching compiled SQL for macro changes, complete table sizes and equivalent baseline information. The scripts folder has optional read-only inventory queries. Running queries yourself in a warehouse may incur costs. Check your own billing history and workload assumptions before drawing conclusions.
+
+Keep the Action and its workflow outside any proposed code. Hosted runners process files in the cloud. Use an isolated customer-controlled runner for private inputs. Reports may contain SQL, literals, cost estimates and paths. Review any summary before sharing. Keep the full reports private.
+
+The package includes the [QueryTroll MIT license](LICENSE) and [SQLGlot MIT license](vendor/LICENSE). SQLGlot 28.10.1 loads from its bundled wheel after a digest check. QueryTroll is independent of GitHub, dbt Labs, Snowflake and Google Cloud.

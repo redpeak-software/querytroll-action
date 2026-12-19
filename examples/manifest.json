@@ -1,0 +1,88 @@
+{
+  "metadata": {
+    "dbt_schema_version": "https://schemas.getdbt.com/dbt/manifest/v12.json",
+    "project_name": "analytics"
+  },
+  "nodes": {
+    "model.analytics.fct_events": {
+      "resource_type": "model",
+      "name": "fct_events",
+      "unique_id": "model.analytics.fct_events",
+      "original_file_path": "models/marts/fct_events.sql",
+      "config": {
+        "materialized": "incremental",
+        "snowflake_warehouse": "CORE_L"
+      },
+      "depends_on": {
+        "nodes": [
+          "source.analytics.app.events"
+        ]
+      },
+      "raw_code": "{{ config(materialized='incremental', snowflake_warehouse='CORE_L') }}\n\nSELECT event_id, user_id, event_date\nFROM {{ source('app', 'events') }}\n"
+    },
+    "model.analytics.fct_attribution": {
+      "resource_type": "model",
+      "name": "fct_attribution",
+      "unique_id": "model.analytics.fct_attribution",
+      "original_file_path": "models/marts/fct_attribution.sql",
+      "config": {
+        "materialized": "table",
+        "snowflake_warehouse": "TRANSFORM_M"
+      },
+      "depends_on": {
+        "nodes": []
+      },
+      "raw_code": "{{ config(materialized='table', snowflake_warehouse='TRANSFORM_M') }}\n\nSELECT o.id, c.channel\nFROM raw.orders o\nCROSS JOIN raw.campaigns c\nWHERE o.created_at >= CURRENT_DATE - 1\n"
+    },
+    "model.analytics.int_sessions": {
+      "resource_type": "model",
+      "name": "int_sessions",
+      "unique_id": "model.analytics.int_sessions",
+      "original_file_path": "models/marts/int_sessions.sql",
+      "config": {
+        "materialized": "table",
+        "snowflake_warehouse": "TRANSFORM_M"
+      },
+      "depends_on": {
+        "nodes": []
+      },
+      "raw_code": "{{ config(materialized='table', snowflake_warehouse='TRANSFORM_M') }}\n\nWITH ranked AS (\n  SELECT session_id, started_at\n  FROM raw.sessions\n  ORDER BY started_at DESC\n)\nSELECT session_id FROM ranked\n"
+    },
+    "model.analytics.dim_customers": {
+      "resource_type": "model",
+      "name": "dim_customers",
+      "unique_id": "model.analytics.dim_customers",
+      "original_file_path": "models/marts/dim_customers.sql",
+      "config": {
+        "materialized": "table",
+        "snowflake_warehouse": "BUILD_XL"
+      },
+      "depends_on": {
+        "nodes": []
+      },
+      "raw_code": "{{ config(materialized='table', snowflake_warehouse='BUILD_XL') }}\n\nSELECT id, region FROM raw.customers\n"
+    },
+    "model.analytics.stg_payments": {
+      "resource_type": "model",
+      "name": "stg_payments",
+      "unique_id": "model.analytics.stg_payments",
+      "original_file_path": "models/marts/stg_payments.sql",
+      "config": {
+        "materialized": "table",
+        "snowflake_warehouse": "DEV_XS"
+      },
+      "depends_on": {
+        "nodes": []
+      },
+      "raw_code": "{{ config(materialized='table', snowflake_warehouse='DEV_XS') }}\n\nSELECT id, amount FROM raw.payments\n"
+    }
+  },
+  "sources": {
+    "source.analytics.app.events": {
+      "resource_type": "source",
+      "name": "events",
+      "source_name": "app",
+      "relation_name": "\"RAW\".\"APP\".\"EVENTS\""
+    }
+  }
+}
