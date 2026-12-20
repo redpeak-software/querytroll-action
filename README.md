@@ -1,8 +1,38 @@
 # QueryTroll Free
 
 [![GitHub Marketplace](https://img.shields.io/badge/GitHub%20Marketplace-QueryTroll%20SQL%20Cost%20Gate-orange?logo=github)](https://github.com/marketplace/actions/querytroll-sql-cost-gate)
+[![PyPI](https://img.shields.io/pypi/v/querytroll?logo=pypi)](https://pypi.org/project/querytroll/)
 
 See what a dbt change could cost before merging it. Try three local reports with synthetic Snowflake and BigQuery models. QueryTroll reads local files, runs no SQL, and needs no warehouse login, Python packages or API keys.
+
+## Quickstart (`pip` / `uvx` & GitHub Action)
+
+Install the Python CLI and local stdio MCP server from PyPI:
+
+```bash
+pip install querytroll
+querytroll --help
+```
+
+Or run directly with `uvx` without installing globally:
+
+```bash
+uvx querytroll --help
+uvx --from querytroll querytroll-mcp
+```
+
+Or add the [QueryTroll SQL Cost Gate](https://github.com/marketplace/actions/querytroll-sql-cost-gate) GitHub Action to your pull-request workflow:
+
+```yaml
+- name: QueryTroll SQL Cost Gate
+  uses: redpeak-software/querytroll-action@v1
+  with:
+    mode: advisory
+    manifest: target/manifest.json
+    base-manifest: base/manifest.json
+    metadata: metadata/account_usage.json
+    table-stats: metadata/table_stats.json
+```
 
 ## Run the sample
 
