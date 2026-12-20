@@ -94,6 +94,15 @@ Need to run SQL cost audits over HTTP or from an MCP-enabled agent without manag
 - **Free Zero-Upload Browser Linter:** [querytroll.com/sql-cost-linter](https://querytroll.com/sql-cost-linter)
 - **20-File Benchmark Suite:** [redpeak-software/sql-cost-antipatterns](https://github.com/redpeak-software/sql-cost-antipatterns)
 - **Agent Skills CLI:** `npx skills add redpeak-software/skills` (Claude Code, Codex, Cursor, Windsurf, OpenCode)
+- **IDE Extension (Open VSX — VS Code / Cursor / Windsurf):** [QueryTroll SQL Cost Linter](https://open-vsx.org/extension/redpeak-software/querytroll-sql-cost-linter)
+- **Python CLI & MCP Server (PyPI):** `pip install querytroll` ([pypi.org/project/querytroll](https://pypi.org/project/querytroll/))
+- **Paid Offline Developer & Ops Tools (itch.io):** [redpeaksoftware.itch.io](https://redpeaksoftware.itch.io/) (`$15–$39` instant download)
 - **More Tools:** [Red Peak Software](https://redpeaksoftware.com/)
 
-The package includes the [QueryTroll MIT license](LICENSE) and [SQLGlot MIT license](vendor/LICENSE). SQLGlot 28.10.1 loads from its bundled wheel after a digest check. QueryTroll is independent of GitHub, dbt Labs, Snowflake and Google Cloud.
+## License, Non-Affiliation & AS-IS Disclaimer
+
+The package includes the [QueryTroll MIT license](LICENSE) (© 2026 Red Peak Software LLC, Wyoming, USA) and [SQLGlot MIT license](vendor/LICENSE). SQLGlot 28.10.1 loads from its bundled wheel after a digest check.
+
+**Independent Publisher & Non-Affiliation:** QueryTroll is independent software published by Red Peak Software LLC and is not affiliated with, endorsed by, or sponsored by GitHub, Inc., dbt Labs, Inc., Snowflake Inc., Google LLC (Google Cloud / BigQuery), or Apify Technologies s.r.o.
+
+**AS-IS Notice:** Diagnostics and cost projections are deterministic static estimates provided **AS IS** without warranty of any kind and do not guarantee warehouse billing outcomes. Support: `support@querytroll.com`.
