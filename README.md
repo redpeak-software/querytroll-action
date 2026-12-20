@@ -1,5 +1,7 @@
 # QueryTroll Free
 
+[![GitHub Marketplace](https://img.shields.io/badge/GitHub%20Marketplace-QueryTroll%20SQL%20Cost%20Gate-orange?logo=github)](https://github.com/marketplace/actions/querytroll-sql-cost-gate)
+
 See what a dbt change could cost before merging it. Try three local reports with synthetic Snowflake and BigQuery models. QueryTroll reads local files, runs no SQL, and needs no warehouse login, Python packages or API keys.
 
 ## Run the sample
@@ -49,5 +51,19 @@ Expect QueryTroll WARN. The Action writes private files to $RUNNER_TEMP/querytro
 Run `python3 -I -B -S run.py --help` inside querytroll. Replace the two sample manifests and metadata with current, trusted artifacts for one repository. Include matching compiled SQL for macro changes, complete table sizes and equivalent baseline information. The scripts folder has optional read-only inventory queries. Running queries yourself in a warehouse may incur costs. Check your own billing history and workload assumptions before drawing conclusions.
 
 Keep the Action and its workflow outside any proposed code. Hosted runners process files in the cloud. Use an isolated customer-controlled runner for private inputs. Reports may contain SQL, literals, cost estimates and paths. Review any summary before sharing. Keep the full reports private.
+
+## Hosted API / Paid MCP Tool (Pay-Per-Audit)
+
+Need to run SQL cost audits over HTTP or from an MCP-enabled agent without managing local runners?
+
+- **[Snowflake SQL Cost Auditor on Apify Store](https://apify.com/redpeaksoftware/redpeak-sql-cost-auditor)** — `$0.05/audit` pay-per-audit hosted API and MCP tool (no monthly subscription).
+
+## Related Tools & Skills
+
+- **GitHub Marketplace Action:** [QueryTroll SQL Cost Gate](https://github.com/marketplace/actions/querytroll-sql-cost-gate) (`uses: redpeak-software/querytroll-action@v1`)
+- **Free Zero-Upload Browser Linter:** [querytroll.com/sql-cost-linter](https://querytroll.com/sql-cost-linter)
+- **20-File Benchmark Suite:** [redpeak-software/sql-cost-antipatterns](https://github.com/redpeak-software/sql-cost-antipatterns)
+- **Agent Skills CLI:** `npx skills add redpeak-software/skills` (Claude Code, Codex, Cursor, Windsurf, OpenCode)
+- **More Tools:** [Red Peak Software](https://redpeaksoftware.com/)
 
 The package includes the [QueryTroll MIT license](LICENSE) and [SQLGlot MIT license](vendor/LICENSE). SQLGlot 28.10.1 loads from its bundled wheel after a digest check. QueryTroll is independent of GitHub, dbt Labs, Snowflake and Google Cloud.
