@@ -7,6 +7,8 @@
 
 See what a dbt change could cost before merging it. Try three local reports with synthetic Snowflake and BigQuery models. QueryTroll reads local files, runs no SQL, and needs no warehouse login, Python packages or API keys.
 
+> **QueryTroll Founding Team is live now (`$199/mo` or `$1,990/yr` via Paddle):** Unlock automated PR merge enforcement, monthly USD budget caps, and org-wide policy baselines at **[querytroll.com/pricing](https://querytroll.com/pricing)** — alongside our free MIT open-source tools ([`querytroll-action`](https://github.com/redpeak-software/querytroll-action), [`querytroll-go`](https://github.com/redpeak-software/querytroll-go), [`querytroll-ml`](https://github.com/redpeak-software/querytroll-ml)).
+
 ## Quickstart (`pip` / `uvx` & GitHub Action)
 
 Install the Python CLI and local stdio MCP server from PyPI:
