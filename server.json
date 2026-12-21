@@ -1,0 +1,70 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.redpeak-software/querytroll-action",
+  "title": "QueryTroll SQL Cost Gate",
+  "description": "Offline Snowflake & BigQuery SQL/dbt cost and silent-correctness linter over read-only stdio.",
+  "version": "1.0.1",
+  "websiteUrl": "https://querytroll.com",
+  "repository": {
+    "url": "https://github.com/redpeak-software/querytroll-action",
+    "source": "github"
+  },
+  "packages": [
+    {
+      "registryType": "pypi",
+      "registryBaseUrl": "https://pypi.org",
+      "identifier": "querytroll",
+      "version": "1.0.1",
+      "runtimeHint": "uvx",
+      "runtimeArguments": [
+        {
+          "type": "named",
+          "name": "--from",
+          "value": "querytroll==1.0.1"
+        },
+        {
+          "type": "positional",
+          "value": "querytroll-mcp"
+        }
+      ],
+      "transport": {
+        "type": "stdio"
+      }
+    }
+  ],
+  "_meta": {
+    "io.modelcontextprotocol.registry/publisher-provided": {
+      "license": "MIT",
+      "protocolVersions": [
+        "2025-11-25",
+        "2025-06-18",
+        "2025-03-26",
+        "2024-11-05"
+      ],
+      "requiresNetwork": false,
+      "independenceNotice": "QueryTroll is independent and is not affiliated with or endorsed by Snowflake, Google Cloud, dbt Labs, or GitHub. Keep reports local.",
+      "localCheckoutCommand": {
+        "command": "python3",
+        "args": [
+          "-m",
+          "gate.mcp_server"
+        ]
+      },
+      "packagingPrerequisite": "Published querytroll==1.0.1 to PyPI with console script querytroll-mcp = gate.mcp_server:main and README marker 'mcp-name: io.github.redpeak-software/querytroll-action'.",
+      "tools": [
+        {
+          "name": "querytroll_lint_sql",
+          "description": "Check one SQL/dbt model. Costs use synthetic table sizes."
+        },
+        {
+          "name": "querytroll_audit_path",
+          "description": "Review local SQL/dbt files with synthetic cost assumptions."
+        },
+        {
+          "name": "querytroll_list_rules",
+          "description": "List Snowflake and BigQuery cost and silent-correctness rules and fixes."
+        }
+      ]
+    }
+  }
+}
