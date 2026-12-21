@@ -2,6 +2,8 @@
 
 [![GitHub Marketplace](https://img.shields.io/badge/GitHub%20Marketplace-QueryTroll%20SQL%20Cost%20Gate-orange?logo=github)](https://github.com/marketplace/actions/querytroll-sql-cost-gate)
 [![PyPI](https://img.shields.io/pypi/v/querytroll?logo=pypi)](https://pypi.org/project/querytroll/)
+[![VS Code Marketplace](https://img.shields.io/badge/VS%20Code%20Marketplace-QueryTroll%20SQL%20Cost%20Linter-007ACC?logo=visualstudiocode)](https://marketplace.visualstudio.com/items?itemName=redpeak-software.querytroll-sql-cost-linter)
+[![Open VSX](https://img.shields.io/badge/Open%20VSX-QueryTroll%20SQL%20Cost%20Linter-c160ef)](https://open-vsx.org/extension/redpeak-software/querytroll-sql-cost-linter)
 
 See what a dbt change could cost before merging it. Try three local reports with synthetic Snowflake and BigQuery models. QueryTroll reads local files, runs no SQL, and needs no warehouse login, Python packages or API keys.
 
@@ -88,13 +90,17 @@ Need to run SQL cost audits over HTTP or from an MCP-enabled agent without manag
 
 - **[Snowflake SQL Cost Auditor on Apify Store](https://apify.com/redpeaksoftware/redpeak-sql-cost-auditor)** — `$0.05/audit` pay-per-audit hosted API and MCP tool (no monthly subscription).
 
-## Related Tools & Skills
+## Related Tools, Companion Runtimes & Benchmarks
 
+- **Go Fast-CLI (`14,054` SQL models/sec static binary):** [`redpeak-software/querytroll-go`](https://github.com/redpeak-software/querytroll-go) ([`v1.0.0` release](https://github.com/redpeak-software/querytroll-go/releases/tag/v1.0.0)) — zero-dependency Go binary with SARIF 2.1.0 output for massive dbt monorepos
+- **ML Cost Predictor (`CatBoost` P50/P90 + SHAP):** `pip install querytroll-ml` ([PyPI](https://pypi.org/project/querytroll-ml/) · [`redpeak-software/querytroll-ml`](https://github.com/redpeak-software/querytroll-ml)) — offline CatBoost + SQLGlot PR cost predictor with SHAP cost-driver attribution
+- **IDE Extensions (VS Code / Cursor / Windsurf):** [VS Code Marketplace (`redpeak-software.querytroll-sql-cost-linter`)](https://marketplace.visualstudio.com/items?itemName=redpeak-software.querytroll-sql-cost-linter) · [Open VSX](https://open-vsx.org/extension/redpeak-software/querytroll-sql-cost-linter)
+- **DEV.to 30-Repo Benchmark Post:** [We Scanned 30 Public dbt Repos With an Offline SQL Cost Linter — Here Is What Actually Broke](https://dev.to/redpeaksoftware/we-scanned-30-public-dbt-repos-with-an-offline-sql-cost-linter-here-is-what-actually-broke-1oc9)
+- **Official MCP Registry:** [`io.github.redpeak-software/querytroll-action`](https://registry.modelcontextprotocol.io/v0.1/servers/io.github.redpeak-software%2Fquerytroll-action/versions/latest)
 - **GitHub Marketplace Action:** [QueryTroll SQL Cost Gate](https://github.com/marketplace/actions/querytroll-sql-cost-gate) (`uses: redpeak-software/querytroll-action@v1`)
 - **Free Zero-Upload Browser Linter:** [querytroll.com/sql-cost-linter](https://querytroll.com/sql-cost-linter)
 - **20-File Benchmark Suite:** [redpeak-software/sql-cost-antipatterns](https://github.com/redpeak-software/sql-cost-antipatterns)
 - **Agent Skills CLI:** `npx skills add redpeak-software/skills` (Claude Code, Codex, Cursor, Windsurf, OpenCode)
-- **IDE Extension (Open VSX — VS Code / Cursor / Windsurf):** [QueryTroll SQL Cost Linter](https://open-vsx.org/extension/redpeak-software/querytroll-sql-cost-linter)
 - **Python CLI & MCP Server (PyPI):** `pip install querytroll` ([pypi.org/project/querytroll](https://pypi.org/project/querytroll/))
 - **Paid Offline Developer & Ops Tools (itch.io):** [redpeaksoftware.itch.io](https://redpeaksoftware.itch.io/) (`$15–$39` instant download)
 - **More Tools:** [Red Peak Software](https://redpeaksoftware.com/)
@@ -103,6 +109,6 @@ Need to run SQL cost audits over HTTP or from an MCP-enabled agent without manag
 
 The package includes the [QueryTroll MIT license](LICENSE) (© 2026 Red Peak Software LLC, Wyoming, USA) and [SQLGlot MIT license](vendor/LICENSE). SQLGlot 28.10.1 loads from its bundled wheel after a digest check.
 
-**Independent Publisher & Non-Affiliation:** QueryTroll is independent software published by Red Peak Software LLC and is not affiliated with, endorsed by, or sponsored by GitHub, Inc., dbt Labs, Inc., Snowflake Inc., Google LLC (Google Cloud / BigQuery), or Apify Technologies s.r.o.
+**Independent Publisher & Non-Affiliation:** QueryTroll is independent software published by Red Peak Software LLC and is not affiliated with, endorsed by, or sponsored by GitHub, Inc., Microsoft Corporation (Visual Studio Marketplace), dbt Labs, Inc., Snowflake Inc., Google LLC (Google Cloud / BigQuery), or Apify Technologies s.r.o.
 
 **AS-IS Notice:** Diagnostics and cost projections are deterministic static estimates provided **AS IS** without warranty of any kind and do not guarantee warehouse billing outcomes. Support: `support@querytroll.com`.
