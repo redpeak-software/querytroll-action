@@ -9,7 +9,7 @@ See what a dbt change could cost before merging it. Try three local reports with
 
 [![QueryTroll catching a 2,400 GB Snowflake dbt scan in 0.481ms](docs/demo.gif)](https://querytroll.com/pricing)
 
-*Demo shows [`querytroll-go`](https://github.com/redpeak-software/querytroll-go) / Team **enforce** mode (`0.481 ms` scan, `exit 2` `BLOCK` merge block, zero warehouse credentials). This Free GitHub Action runs in **advisory** mode (always exits `0`); upgrade to Team enforce (`$199/mo` or `$1,990/yr`) at [querytroll.com/pricing](https://querytroll.com/pricing) · [Book a Same-Day Repo Audit (`$499`)](https://redpeaksoftware.com/same-day-audit)*
+*Demo shows [`querytroll-go`](https://github.com/redpeak-software/querytroll-go) / Team **enforce** mode (`0.481 ms` scan, `exit 2` `BLOCK` merge block, zero warehouse credentials). This Free GitHub Action runs in **advisory** mode (exits `0` on completed `WARN`/`PASS` reviews; exits `3` on invalid input or missing config); upgrade to Team enforce (`$199/mo` or `$1,990/yr`) at [querytroll.com/pricing](https://querytroll.com/pricing) · [Book a Same-Day Repo Audit (`$499`)](https://redpeaksoftware.com/same-day-audit)*
 
 
 > **QueryTroll Founding Team is live now (`$199/mo` or `$1,990/yr` via Paddle):** Unlock automated PR merge enforcement, monthly USD budget caps, and org-wide policy baselines at **[querytroll.com/pricing](https://querytroll.com/pricing)** — alongside our free MIT open-source tools ([`querytroll-action`](https://github.com/redpeak-software/querytroll-action), [`querytroll-go`](https://github.com/redpeak-software/querytroll-go), [`querytroll-ml`](https://github.com/redpeak-software/querytroll-ml)).
