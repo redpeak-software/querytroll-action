@@ -279,6 +279,15 @@ def analyze_query(
 
     for scope in traverse_scope(tree):
         select = scope.expression
+        if isinstance(select, (exp.Select, exp.SetOperation)):
+            order = select.args.get("order")
+            if order and is_derived_sort_scope(select) and not select.args.get("limit"):
+                add(
+                    "BQ005",
+                    order,
+                    "Intermediate rows are sorted.",
+                    "-- Remove the intermediate ORDER BY.",
+                )
         if not isinstance(select, exp.Select):
             continue
         for join in select.args.get("joins", []):
@@ -286,14 +295,6 @@ def analyze_query(
                 add(
                     "BQ003", join, "Join can multiply every input row.", "JOIN dim d ON f.id = d.id"
                 )
-        order = select.args.get("order")
-        if order and is_derived_sort_scope(select) and not select.args.get("limit"):
-            add(
-                "BQ005",
-                order,
-                "Intermediate rows are sorted.",
-                "-- Remove the intermediate ORDER BY.",
-            )
         where = select.args.get("where")
         single = sum(1 for n, _ in scope.selected_sources.values() if not table_valued(n)) == 1
         for alias, (_, source) in scope.selected_sources.items():

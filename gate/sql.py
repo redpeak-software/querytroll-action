@@ -816,25 +816,21 @@ def is_unbounded_star(expr, alias):
     return not isinstance(expr, exp.Column) or key(expr.table) == key(alias)
 
 
-def is_derived_sort_scope(select):
-    """Return True if select lives inside a CTE or derived FROM/JOIN subquery."""
-    if select.find_ancestor(exp.CTE):
-        return True
-    subq = select.parent
-    if isinstance(subq, exp.Subquery):
-        parent = subq.parent
-        if isinstance(parent, (exp.From, exp.Join)):
-            return True
-    return False
+def is_derived_sort_scope(query):
+    """Return True if query is directly a CTE, set-op branch, or derived FROM/JOIN subquery."""
+    parent = query.parent
+    while isinstance(parent, exp.Subquery):
+        parent = parent.parent
+    return isinstance(parent, (exp.CTE, exp.From, exp.Join, exp.SetOperation))
 
 
-_SNOWFLAKE_TEXT_TYPES = frozenset({
-    exp.DataType.Type.VARCHAR,
+_SNOWFLAKE_NONCANONICAL_TEXT_TYPES = frozenset({
     exp.DataType.Type.TEXT,
     exp.DataType.Type.CHAR,
     exp.DataType.Type.NCHAR,
     exp.DataType.Type.NVARCHAR,
 })
+_SNOWFLAKE_RENAME_ACTIONS = (exp.AlterRename, exp.RenameColumn)
 
 
 def _table_label(tbl):
@@ -847,24 +843,30 @@ def _check_snowflake_ddl(statements, add, loc):
     """Detect Snowflake destructive text-type ALTERs, DROP+ADD COLUMN, and CLUSTER BY rewrites."""
     dropped_by_table = {}
     affected_tables = []
+    flagged_tables = set()
 
     for stmt in statements:
         if isinstance(stmt, exp.Alter) and (stmt.args.get("kind") or "").upper() == "TABLE":
             tbl_name = _table_label(stmt.this)
             tbl_key = key(tbl_name)
-            if tbl_name:
+            actions = stmt.args.get("actions") or []
+            is_pure_rename = bool(actions) and all(
+                isinstance(a, _SNOWFLAKE_RENAME_ACTIONS) for a in actions
+            )
+            if tbl_name and not is_pure_rename:
                 affected_tables.append(tbl_name)
             dropped_cols = dropped_by_table.setdefault(tbl_key, {})
-            for action in stmt.args.get("actions") or []:
+            for action in actions:
                 if isinstance(action, exp.AlterColumn):
                     dtype = action.args.get("dtype")
-                    if isinstance(dtype, exp.DataType) and dtype.this in _SNOWFLAKE_TEXT_TYPES:
+                    if isinstance(dtype, exp.DataType) and dtype.this in _SNOWFLAKE_NONCANONICAL_TEXT_TYPES:
                         col_name = action.this.name if hasattr(action.this, "name") else str(action.this)
+                        flagged_tables.add(tbl_key)
                         add(
                             "QT-SF-REBUILD",
                             loc(action),
-                            f"ALTER COLUMN {col_name} to Snowflake text type on {tbl_name} can trigger schema-diff rebuilds and AUTOMATIC_CLUSTERING credit burn.",
-                            f"-- Normalize to canonical VARCHAR in schema definitions; avoid STRING/TEXT/VARCHAR(n) churn on {tbl_name}.",
+                            f"ALTER COLUMN {col_name} to non-canonical Snowflake text type on {tbl_name} can trigger schema-diff rebuilds and AUTOMATIC_CLUSTERING credit burn.",
+                            f"-- Normalize to canonical VARCHAR / VARCHAR(16777216) (metadata-only widening); avoid STRING/TEXT/CHAR/NVARCHAR alias churn on {tbl_name}.",
                         )
                 elif isinstance(action, exp.Drop) and (action.args.get("kind") or "").upper() == "COLUMN":
                     for col in action.args.get("tables") or ([action.this] if action.this else []):
@@ -875,6 +877,7 @@ def _check_snowflake_ddl(statements, add, loc):
                     col_name = action.this.name if hasattr(action.this, "name") else str(action.this)
                     if col_name and key(col_name) in dropped_cols:
                         _, drop_line = dropped_cols[key(col_name)]
+                        flagged_tables.add(tbl_key)
                         add(
                             "QT-SF-REBUILD",
                             loc(action),
@@ -882,6 +885,7 @@ def _check_snowflake_ddl(statements, add, loc):
                             f"-- Avoid DROP+ADD on {tbl_name}.{col_name}; use metadata-only widening or an additive column.",
                         )
                 elif isinstance(action, (exp.Cluster, getattr(exp, "ClusterProperty", exp.Cluster))):
+                    flagged_tables.add(tbl_key)
                     add(
                         "QT-SF-REBUILD",
                         loc(action),
@@ -894,13 +898,14 @@ def _check_snowflake_ddl(statements, add, loc):
                 cluster_types = (exp.Cluster, getattr(exp, "ClusterProperty", exp.Cluster))
                 if props and any(isinstance(p, cluster_types) for p in props.expressions):
                     tbl_name = _table_label(stmt.this)
+                    flagged_tables.add(key(tbl_name))
                     add(
                         "QT-SF-REBUILD",
                         loc(stmt),
                         f"CREATE OR REPLACE TABLE {tbl_name} with CLUSTER BY destroys micro-partitions and re-triggers full AUTOMATIC_CLUSTERING billing.",
                         f"-- Use incremental MERGE / INSERT OVERWRITE instead of CREATE OR REPLACE TABLE on clustered table {tbl_name}.",
                     )
-    return affected_tables
+    return affected_tables, flagged_tables
 
 
 def model_tree(text, dialect):
@@ -960,20 +965,21 @@ def analyze(uid, node, sql, manifest, catalog, previous=None, *, include_correct
 
     # Support Snowflake ALTER TABLE DDL scripts (single or multi-statement DROP+ADD COLUMN migrations)
     if raw_statements and all(isinstance(s, exp.Alter) for s in raw_statements):
-        affected = _check_snowflake_ddl(raw_statements, add, loc)
+        affected, flagged_tables = _check_snowflake_ddl(raw_statements, add, loc)
         seen_tables = set()
         for tbl_name in affected:
             tk = key(tbl_name)
             if tk in seen_tables:
                 continue
             seen_tables.add(tk)
+            flagged = tk in flagged_tables
             gb, _, _, calibrated, rows = catalog.resolve(tbl_name)
             sources.append(
                 dict(
                     name=tbl_name,
                     gb=gb,
-                    gb_scanned=gb if findings else Decimal(0),
-                    bounded=not bool(findings),
+                    gb_scanned=gb if flagged else Decimal(0),
+                    bounded=not flagged,
                     calibrated=calibrated,
                     row_count=rows,
                 )
@@ -1002,6 +1008,23 @@ def analyze(uid, node, sql, manifest, catalog, previous=None, *, include_correct
                 scopes.extend(traverse_scope(exp.select("1").from_(table.copy())))
     for scope in scopes:
         select = scope.expression
+        if isinstance(select, (exp.Select, exp.SetOperation)):
+            order = select.args.get("order")
+            if order and is_derived_sort_scope(select) and not select.args.get("limit"):
+                unsorted = select.copy()
+                unsorted.set("order", None)
+                replacement = unsorted.sql(dialect="snowflake", comments=False)
+                if "SCG_" in replacement or len(replacement) > 180 or "\n" in replacement:
+                    replacement = (
+                        "-- Remove this intermediate ORDER BY and sort the final SELECT if needed."
+                    )
+                add(
+                    "SCG007",
+                    loc(order),
+                    "Intermediate rows are sorted before the final query.",
+                    replacement,
+                )
+                factor += Decimal("0.25")
         if not isinstance(select, exp.Select):
             continue
         joins = select.args.get("joins", [])
@@ -1022,22 +1045,6 @@ def analyze(uid, node, sql, manifest, catalog, previous=None, *, include_correct
                 "QUALIFY ROW_NUMBER() OVER (PARTITION BY id ORDER BY updated_at DESC) = 1",
             )
             factor += Decimal("0.5")
-        order = select.args.get("order")
-        if order and is_derived_sort_scope(select) and not select.args.get("limit"):
-            unsorted = select.copy()
-            unsorted.set("order", None)
-            replacement = unsorted.sql(dialect="snowflake", comments=False)
-            if "SCG_" in replacement or len(replacement) > 180 or "\n" in replacement:
-                replacement = (
-                    "-- Remove this intermediate ORDER BY and sort the final SELECT if needed."
-                )
-            add(
-                "SCG007",
-                loc(order),
-                "Intermediate rows are sorted before the final query.",
-                replacement,
-            )
-            factor += Decimal("0.25")
         where = select.args.get("where")
         single = sum(1 for n, _ in scope.selected_sources.values() if not table_valued(n)) == 1
         for alias, (relation, source) in scope.selected_sources.items():

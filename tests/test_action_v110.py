@@ -97,7 +97,7 @@ def test_v110_false_positive_fixes(tmp_path):
 
 
 def test_v110_snowflake_rebuild_and_bq_unpartitioned(tmp_path):
-    sf_ddl = "ALTER TABLE raw.events ALTER COLUMN user_id SET DATA TYPE VARCHAR(256);"
+    sf_ddl = "ALTER TABLE raw.events ALTER COLUMN user_id SET DATA TYPE TEXT;"
     proc, out_dir = _run_gate(tmp_path / "sf_ddl", _manifest("snowflake", sf_ddl), SF_META, engine="snowflake")
     assert proc.returncode == 0, proc.stderr
     report = json.loads((out_dir / "report.json").read_text("utf-8"))

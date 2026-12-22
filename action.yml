@@ -8,16 +8,16 @@ inputs:
     description: snowflake or bigquery (defaults to manifest adapter, then snowflake)
     required: false
   manifest:
-    description: Local head manifest.json
-    required: true
+    description: Local head manifest.json (omit along with metadata to run the bundled zero-prep sample)
+    required: false
   metadata:
-    description: Local cost metadata JSON
-    required: true
+    description: Local cost metadata JSON (omit along with manifest to run the bundled zero-prep sample)
+    required: false
   base-manifest:
-    description: Local base manifest.json with raw_code
+    description: Optional local base manifest.json with raw_code (skipped with warning if file does not exist)
     required: false
   diff:
-    description: Local unified diff of changed dbt SQL models
+    description: Optional local unified diff of changed dbt SQL models (skipped with warning if file does not exist)
     required: false
   project:
     description: Optional head SQL root, otherwise read manifest raw_code
@@ -26,14 +26,14 @@ inputs:
     description: Private runner-local output directory
     required: false
   table-stats:
-    description: Local table_stats.json
+    description: Optional local table_stats.json (skipped with warning if file does not exist)
     required: false
   mode:
-    description: Only advisory mode is available
+    description: Free GitHub Action runs advisory mode only (always exits 0). Upgrade to Team enforce at https://querytroll.com/pricing
     default: advisory
     required: false
   fail-on:
-    description: Legacy compatibility input. Ignored in Free. Warnings always exit 0.
+    description: Legacy compatibility input. Ignored in Free advisory mode (always exits 0). Upgrade to Team enforce at https://querytroll.com/pricing
     default: BLOCK
     required: false
 outputs:
@@ -69,17 +69,60 @@ runs:
         }
         command -v python3 >/dev/null || runner_error "Install Python 3.10+ as python3."
         if [[ "${QT_MODE:-}" != advisory ]]; then
-          runner_error "Only advisory mode is available."
+          runner_error "Only advisory mode is available in Free. Upgrade to Team enforce at https://querytroll.com/pricing."
         fi
         if [[ -z "${REPORT_DIR:-}" && -z "${RUNNER_TEMP:-}" ]]; then
           runner_error "Set RUNNER_TEMP or provide an output directory."
         fi
+        if [[ -z "${HEAD_PATH:-}" && -z "${META_PATH:-}" ]]; then
+          if [[ "${QT_ENGINE:-}" == "bigquery" ]]; then
+            SAMPLE_DIR="$GITHUB_ACTION_PATH/examples/bigquery-demo"
+            HEAD_PATH="$SAMPLE_DIR/manifest.json"
+            META_PATH="$SAMPLE_DIR/metadata.json"
+            BASE_PATH="${BASE_PATH:-$SAMPLE_DIR/base-manifest.json}"
+            QT_TABLE_STATS="${QT_TABLE_STATS:-$SAMPLE_DIR/table_stats.json}"
+          else
+            SAMPLE_DIR="$GITHUB_ACTION_PATH/examples"
+            HEAD_PATH="$SAMPLE_DIR/manifest.json"
+            META_PATH="$SAMPLE_DIR/account_usage.json"
+            BASE_PATH="${BASE_PATH:-$SAMPLE_DIR/base-manifest.json}"
+            PROJECT_PATH="${PROJECT_PATH:-$SAMPLE_DIR}"
+            DIFF_PATH="${DIFF_PATH:-$SAMPLE_DIR/pr.diff}"
+            QT_TABLE_STATS="${QT_TABLE_STATS:-$SAMPLE_DIR/table_stats.json}"
+          fi
+        elif [[ -z "${HEAD_PATH:-}" || -z "${META_PATH:-}" ]]; then
+          runner_error "Provide both manifest and metadata, or omit both to run the bundled zero-prep sample."
+        fi
         args=(--manifest "$HEAD_PATH" --metadata "$META_PATH" --output "${REPORT_DIR:-$RUNNER_TEMP/querytroll}")
         if [[ -n "${QT_ENGINE:-}" ]]; then args+=(--engine "$QT_ENGINE"); fi
-        if [[ -n "$BASE_PATH" ]]; then args+=(--base-manifest "$BASE_PATH"); fi
-        if [[ -n "$DIFF_PATH" ]]; then args+=(--diff "$DIFF_PATH"); fi
-        if [[ -n "$PROJECT_PATH" ]]; then args+=(--project "$PROJECT_PATH"); fi
-        if [[ -n "${QT_TABLE_STATS:-}" ]]; then args+=(--table-stats "$QT_TABLE_STATS"); fi
+        if [[ -n "${BASE_PATH:-}" ]]; then
+          if [[ -f "$BASE_PATH" ]]; then
+            args+=(--base-manifest "$BASE_PATH")
+          else
+            echo "::warning title=QueryTroll optional input::Optional base-manifest not found; continuing without baseline comparison." >&2
+          fi
+        fi
+        if [[ -n "${DIFF_PATH:-}" ]]; then
+          if [[ -f "$DIFF_PATH" ]]; then
+            args+=(--diff "$DIFF_PATH")
+          else
+            echo "::warning title=QueryTroll optional input::Optional diff file not found; reviewing manifest models directly." >&2
+          fi
+        fi
+        if [[ -n "${PROJECT_PATH:-}" ]]; then
+          if [[ -d "$PROJECT_PATH" ]]; then
+            args+=(--project "$PROJECT_PATH")
+          else
+            echo "::warning title=QueryTroll optional input::Optional project directory not found; using manifest raw_code." >&2
+          fi
+        fi
+        if [[ -n "${QT_TABLE_STATS:-}" ]]; then
+          if [[ -f "$QT_TABLE_STATS" ]]; then
+            args+=(--table-stats "$QT_TABLE_STATS")
+          else
+            echo "::warning title=QueryTroll optional input::Optional table-stats not found; continuing without table_stats calibration." >&2
+          fi
+        fi
         if [[ -n "${QT_MODE:-}" ]]; then args+=(--mode "$QT_MODE"); fi
         code=0
         verdict=$(python3 -I -B -S "$GITHUB_ACTION_PATH/run.py" "${args[@]}") || code=$?

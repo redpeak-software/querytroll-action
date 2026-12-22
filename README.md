@@ -9,14 +9,14 @@ See what a dbt change could cost before merging it. Try three local reports with
 
 [![QueryTroll catching a 2,400 GB Snowflake dbt scan in 0.481ms](docs/demo.gif)](https://querytroll.com/pricing)
 
-*Measured offline CLI run (`0.481 ms` scan, `exit 2` `BLOCK`, zero warehouse credentials) — [Start Founding Team (`$199/mo`)](https://querytroll.com/pricing) · [Book a Same-Day Repo Audit (`$499`)](https://redpeaksoftware.com/same-day-audit)*
+*Demo shows [`querytroll-go`](https://github.com/redpeak-software/querytroll-go) / Team **enforce** mode (`0.481 ms` scan, `exit 2` `BLOCK` merge block, zero warehouse credentials). This Free GitHub Action runs in **advisory** mode (always exits `0`); upgrade to Team enforce (`$199/mo` or `$1,990/yr`) at [querytroll.com/pricing](https://querytroll.com/pricing) · [Book a Same-Day Repo Audit (`$499`)](https://redpeaksoftware.com/same-day-audit)*
 
 
 > **QueryTroll Founding Team is live now (`$199/mo` or `$1,990/yr` via Paddle):** Unlock automated PR merge enforcement, monthly USD budget caps, and org-wide policy baselines at **[querytroll.com/pricing](https://querytroll.com/pricing)** — alongside our free MIT open-source tools ([`querytroll-action`](https://github.com/redpeak-software/querytroll-action), [`querytroll-go`](https://github.com/redpeak-software/querytroll-go), [`querytroll-ml`](https://github.com/redpeak-software/querytroll-ml)).
 
 ## What's New in v1.1.0
 
-- **Snowflake Destructive Rebuild Rule (`QT-SF-REBUILD`):** Catches `ALTER TABLE ... ALTER COLUMN ... SET DATA TYPE VARCHAR/STRING/TEXT/NVARCHAR`, `DROP COLUMN` + `ADD COLUMN` churn, and `CREATE OR REPLACE TABLE ... CLUSTER BY` / `ALTER TABLE ... CLUSTER BY` rewrites that trigger `AUTOMATIC_CLUSTERING` credit burn.
+- **Snowflake Destructive Rebuild Rule (`QT-SF-REBUILD`):** Catches `ALTER TABLE ... ALTER COLUMN ... SET DATA TYPE STRING/TEXT/CHAR/NCHAR/NVARCHAR` alias churn (while allowing metadata-only `VARCHAR` / `VARCHAR(16777216)` widening), `DROP COLUMN` + `ADD COLUMN` churn, and `CREATE OR REPLACE TABLE ... CLUSTER BY` / `ALTER TABLE ... CLUSTER BY` rewrites that trigger `AUTOMATIC_CLUSTERING` credit burn.
 - **BigQuery Unpartitioned DDL (`QT-BQ-PART`) & Subquery `ORDER BY` (`SCG007`/`BQ005`):** Catches `CREATE [OR REPLACE] TABLE ... AS SELECT` missing `PARTITION BY` and intermediate `ORDER BY` without `LIMIT` inside both CTEs and derived subqueries.
 - **False-Positive Elimination:** Recognizes BigQuery `SELECT * EXCEPT(...)`, Snowflake `SELECT * EXCLUDE(...)`, dbt `is_incremental()` guards, and `_PARTITIONDATE`/`_PARTITIONTIME` filters cleanly.
 
@@ -36,7 +36,18 @@ uvx querytroll --help
 uvx --from querytroll querytroll-mcp
 ```
 
-Or add the [QueryTroll SQL Cost Gate](https://github.com/marketplace/actions/querytroll-sql-cost-gate) GitHub Action to your pull-request workflow:
+Or add the [QueryTroll SQL Cost Gate](https://github.com/marketplace/actions/querytroll-sql-cost-gate) GitHub Action to your pull-request workflow.
+
+**Zero-prep Quickstart (runs on any fresh checkout, exits `0`):** omit `manifest` and `metadata` to run the bundled synthetic Snowflake dbt sample immediately (set `engine: bigquery` to try the BigQuery sample):
+
+```yaml
+- name: QueryTroll SQL Cost Gate (zero-prep sample)
+  uses: redpeak-software/querytroll-action@v1
+  with:
+    mode: advisory
+```
+
+**Your own dbt project:** point `manifest` at your `dbt parse`/`dbt compile` output and `metadata` at your local table-size JSON. Optional files (`base-manifest`, `table-stats`, `diff`) are skipped with a warning if not yet present on a fresh checkout instead of failing the job:
 
 ```yaml
 - name: QueryTroll SQL Cost Gate
@@ -44,8 +55,8 @@ Or add the [QueryTroll SQL Cost Gate](https://github.com/marketplace/actions/que
   with:
     mode: advisory
     manifest: target/manifest.json
-    base-manifest: base/manifest.json
     metadata: metadata/account_usage.json
+    base-manifest: base/manifest.json
     table-stats: metadata/table_stats.json
 ```
 
@@ -74,22 +85,18 @@ Already extracted? Open the querytroll folder in a terminal and run `bash demo.s
 
 Each result is an estimate from synthetic sizes, schedules and rates. The report shows at most three findings across all selected models. Check Models reviewed before relying on a result. PASS can mean zero selected models. WARN and PASS both exit 0. Invalid input or a missing parser exits 3 without a verdict. Delete the printed report folders after use.
 
-## Optional local Action
+## GitHub Action on the bundled sample
 
-In a trusted Linux checkout, place the extracted folder at .ci/querytroll. A job with Python 3.10+ available as python3 can use this step after checkout. Give the job read-only access and use no credentials for the sample.
+In any Linux workflow job with Python 3.10+ available as `python3`, call the published Action directly with read-only permissions and zero warehouse credentials. Omitting `manifest` and `metadata` runs the bundled synthetic Snowflake PR sample out of the box:
 
 ```yaml
 - name: Review synthetic dbt changes
-  uses: ./.ci/querytroll
+  uses: redpeak-software/querytroll-action@v1
   with:
     mode: advisory
-    manifest: .ci/querytroll/examples/manifest.json
-    base-manifest: .ci/querytroll/examples/base-manifest.json
-    metadata: .ci/querytroll/examples/account_usage.json
-    table-stats: .ci/querytroll/examples/table_stats.json
 ```
 
-Expect QueryTroll WARN. The Action writes private files to $RUNNER_TEMP/querytroll. It does not publish comments or artifacts. This Free build only advises. It cannot enforce a merge policy. Existing workflows can keep the legacy fail-on input. Free ignores that input, even when set to WARN. Use a new output folder for each run and discard outputs on an error.
+Expect `QueryTroll WARN` with exit code `0`. The Action writes private files to `$RUNNER_TEMP/querytroll`. It does not publish comments or artifacts. This Free build runs in `advisory` mode only and cannot block merges (upgrade to Team enforce at [querytroll.com/pricing](https://querytroll.com/pricing)). Existing workflows can keep the legacy `fail-on` input; Free ignores it, even when set to `WARN`. Use a new output folder for each run and discard outputs on an error.
 
 ## Try a trusted dbt project
 

@@ -298,16 +298,30 @@ def decide(args, models, totals, projected):
             m["status"] = "WARN" if m["status"] != "PASS" else "PASS"
             for f in h["findings"]:
                 f["level"] = "WARN"
-        omitted = [m for m in models if not m["head"]["findings"]]
-        if omitted and any(m.get("hidden") for m in omitted):
-            visible_usd = sum(
-                (m["head"]["monthly_usd"] for m in models if m["head"]["findings"]), Decimal(0)
-            )
-            omitted_usd = max(Decimal("0.00"), totals["monthly_usd"] - visible_usd)
+        omitted = [m for m in models if m.get("hidden") and not m["head"]["findings"]]
+        if omitted:
+            has_baseline = all(m["monthly_delta"] is not None for m in omitted)
+            if has_baseline:
+                omitted_usd = sum(
+                    (max(Decimal("0.00"), m["monthly_delta"]) for m in omitted),
+                    Decimal("0.00"),
+                )
+                sign = "+"
+            else:
+                omitted_usd = sum(
+                    (
+                        max(Decimal("0.00"), m["monthly_delta"])
+                        if m["monthly_delta"] is not None
+                        else m["head"]["monthly_usd"]
+                        for m in omitted
+                    ),
+                    Decimal("0.00"),
+                )
+                sign = ""
             plural = "s" if len(omitted) != 1 else ""
             omitted_note = (
                 f"Showing top 3 findings; {len(omitted)} additional model{plural} "
-                f"(+${omitted_usd:,.2f}/mo) omitted on Free tier"
+                f"({sign}${omitted_usd:,.2f}/mo) omitted on Free tier"
             )
     if budget_block:
         status = "BLOCK"
