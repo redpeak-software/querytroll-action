@@ -419,5 +419,7 @@ def test_p2_15_alter_rename_not_charged_onto_flagged_migration(tmp_path):
 
 def test_p1_11_readme_caption_matches_exit_3_error_contract():
     readme = (ROOT / "README.md").read_text("utf-8")
+    action_yml = (ROOT / "action.yml").read_text("utf-8")
     assert "always exits 0" not in readme.lower(), "README hero caption contradicts exit-3 invalid-input contract"
+    assert "always exits 0" not in action_yml.lower(), "action.yml input docs contradict exit-3 invalid-input contract"
     assert "exits `3` on invalid input" in readme.lower(), "README hero caption should mention exit 3 on invalid input"

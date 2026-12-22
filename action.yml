@@ -29,11 +29,11 @@ inputs:
     description: Optional local table_stats.json (skipped with warning if file does not exist)
     required: false
   mode:
-    description: Free GitHub Action runs advisory mode only (always exits 0). Upgrade to Team enforce at https://querytroll.com/pricing
+    description: Free GitHub Action runs advisory mode only (exits 0 on completed WARN/PASS reviews; exits 3 on invalid input or missing config). Upgrade to Team enforce at https://querytroll.com/pricing
     default: advisory
     required: false
   fail-on:
-    description: Legacy compatibility input. Ignored in Free advisory mode (always exits 0). Upgrade to Team enforce at https://querytroll.com/pricing
+    description: Legacy compatibility input. Ignored in Free advisory mode (exits 0 on completed WARN/PASS reviews; exits 3 on invalid input or missing config). Upgrade to Team enforce at https://querytroll.com/pricing
     default: BLOCK
     required: false
 outputs:
