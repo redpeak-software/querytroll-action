@@ -68,7 +68,14 @@ def sarif(report):
         "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
         "runs": [
             dict(
-                tool=dict(driver=dict(name="QueryTroll", semanticVersion="1.0.0", rules=rules)),
+                tool=dict(
+                    driver=dict(
+                        name="QueryTroll",
+                        informationUri="https://querytroll.com",
+                        semanticVersion="1.1.0",
+                        rules=rules,
+                    )
+                ),
                 results=results,
             )
         ],
@@ -228,10 +235,18 @@ def comment(r):
     else:
         note = f"Projected compute · ${r['usd_per_credit']:.2f}/credit · {r['days_per_month']} days"
     add("_" + note + "_", f'<p class="note">{note}</p>')
-    add(
-        "Reviewed locally by QueryTroll · Zero warehouse credentials",
-        '<p class="note">Reviewed locally by QueryTroll · Zero warehouse credentials</p>',
-    )
+    if r["plan"] == "free":
+        add(
+            "Reviewed locally by QueryTroll v1.1.0 · Zero warehouse credentials · "
+            "[Unlock CI merge-blocking budgets & custom table_stats.json calibration ($199/mo or $1,990/yr)](https://querytroll.com/pricing)",
+            '<p class="note">Reviewed locally by QueryTroll v1.1.0 · Zero warehouse credentials · '
+            '<a href="https://querytroll.com/pricing">Founding Team ($199/mo or $1,990/yr)</a></p>',
+        )
+    else:
+        add(
+            "Reviewed locally by QueryTroll v1.1.0 · Zero warehouse credentials",
+            '<p class="note">Reviewed locally by QueryTroll v1.1.0 · Zero warehouse credentials</p>',
+        )
     return "\n\n".join(md) + "\n", "".join(html)
 
 

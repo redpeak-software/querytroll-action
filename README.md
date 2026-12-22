@@ -14,6 +14,12 @@ See what a dbt change could cost before merging it. Try three local reports with
 
 > **QueryTroll Founding Team is live now (`$199/mo` or `$1,990/yr` via Paddle):** Unlock automated PR merge enforcement, monthly USD budget caps, and org-wide policy baselines at **[querytroll.com/pricing](https://querytroll.com/pricing)** — alongside our free MIT open-source tools ([`querytroll-action`](https://github.com/redpeak-software/querytroll-action), [`querytroll-go`](https://github.com/redpeak-software/querytroll-go), [`querytroll-ml`](https://github.com/redpeak-software/querytroll-ml)).
 
+## What's New in v1.1.0
+
+- **Snowflake Destructive Rebuild Rule (`QT-SF-REBUILD`):** Catches `ALTER TABLE ... ALTER COLUMN ... SET DATA TYPE VARCHAR/STRING/TEXT/NVARCHAR`, `DROP COLUMN` + `ADD COLUMN` churn, and `CREATE OR REPLACE TABLE ... CLUSTER BY` / `ALTER TABLE ... CLUSTER BY` rewrites that trigger `AUTOMATIC_CLUSTERING` credit burn.
+- **BigQuery Unpartitioned DDL (`QT-BQ-PART`) & Subquery `ORDER BY` (`SCG007`/`BQ005`):** Catches `CREATE [OR REPLACE] TABLE ... AS SELECT` missing `PARTITION BY` and intermediate `ORDER BY` without `LIMIT` inside both CTEs and derived subqueries.
+- **False-Positive Elimination:** Recognizes BigQuery `SELECT * EXCEPT(...)`, Snowflake `SELECT * EXCLUDE(...)`, dbt `is_incremental()` guards, and `_PARTITIONDATE`/`_PARTITIONTIME` filters cleanly.
+
 ## Quickstart (`pip` / `uvx` & GitHub Action)
 
 Install the Python CLI and local stdio MCP server from PyPI:
@@ -99,7 +105,7 @@ Need to run SQL cost audits over HTTP or from an MCP-enabled agent without manag
 
 ## Related Tools, Companion Runtimes & Benchmarks
 
-- **Go Fast-CLI (`14,054` SQL models/sec static binary):** [`redpeak-software/querytroll-go`](https://github.com/redpeak-software/querytroll-go) ([`v1.0.0` release](https://github.com/redpeak-software/querytroll-go/releases/tag/v1.0.0)) — zero-dependency Go binary with SARIF 2.1.0 output for massive dbt monorepos
+- **Go Fast-CLI (`14,054` SQL models/sec static binary):** [`redpeak-software/querytroll-go`](https://github.com/redpeak-software/querytroll-go) ([`v1.1.0` release](https://github.com/redpeak-software/querytroll-go/releases/tag/v1.1.0)) — zero-dependency Go binary with SARIF 2.1.0 output for massive dbt monorepos
 - **ML Cost Predictor (`CatBoost` P50/P90 + SHAP):** `pip install querytroll-ml` ([PyPI](https://pypi.org/project/querytroll-ml/) · [`redpeak-software/querytroll-ml`](https://github.com/redpeak-software/querytroll-ml)) — offline CatBoost + SQLGlot PR cost predictor with SHAP cost-driver attribution
 - **IDE Extensions (VS Code / Cursor / Windsurf):** [VS Code Marketplace (`redpeak-software.querytroll-sql-cost-linter`)](https://marketplace.visualstudio.com/items?itemName=redpeak-software.querytroll-sql-cost-linter) · [Open VSX](https://open-vsx.org/extension/redpeak-software/querytroll-sql-cost-linter)
 - **DEV.to 30-Repo Benchmark Post:** [We Scanned 30 Public dbt Repos With an Offline SQL Cost Linter — Here Is What Actually Broke](https://dev.to/redpeaksoftware/we-scanned-30-public-dbt-repos-with-an-offline-sql-cost-linter-here-is-what-actually-broke-1oc9)

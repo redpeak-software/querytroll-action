@@ -33,12 +33,17 @@ RULES = {
         "Verify the join grain and deduplicate the right side first.",
     ),
     "SCG006": ("WARN", "Oversized warehouse", "Use a smaller warehouse for this input size."),
-    "SCG007": ("WARN", "Sort inside CTE", "Move ORDER BY to the final SELECT."),
+    "SCG007": ("WARN", "Sort inside CTE or subquery", "Move ORDER BY to the final SELECT or add LIMIT."),
     "SCG008": ("WARN", "Wide projection", "Project only the columns consumed downstream."),
     "SCG009": (
         "BLOCK",
         "Incremental materialization removed",
         "Restore incremental materialization and its filter.",
+    ),
+    "QT-SF-REBUILD": (
+        "BLOCK",
+        "Snowflake destructive text-type or clustered rebuild",
+        "Normalize Snowflake text types to canonical VARCHAR; avoid DROP+ADD COLUMN or full CLUSTER BY table rewrites.",
     ),
 }
 CORRECTNESS_RULES = {
@@ -801,6 +806,103 @@ def _check_correctness(scopes, add, loc):
                     )
 
 
+def is_unbounded_star(expr, alias):
+    """Return True for SELECT * or alias.*, exempting intentional EXCEPT/EXCLUDE projections."""
+    if not expr.is_star:
+        return False
+    star = expr.this if isinstance(expr, exp.Column) else expr
+    if isinstance(star, exp.Star) and star.args.get("except_"):
+        return False
+    return not isinstance(expr, exp.Column) or key(expr.table) == key(alias)
+
+
+def is_derived_sort_scope(select):
+    """Return True if select lives inside a CTE or derived FROM/JOIN subquery."""
+    if select.find_ancestor(exp.CTE):
+        return True
+    subq = select.parent
+    if isinstance(subq, exp.Subquery):
+        parent = subq.parent
+        if isinstance(parent, (exp.From, exp.Join)):
+            return True
+    return False
+
+
+_SNOWFLAKE_TEXT_TYPES = frozenset({
+    exp.DataType.Type.VARCHAR,
+    exp.DataType.Type.TEXT,
+    exp.DataType.Type.CHAR,
+    exp.DataType.Type.NCHAR,
+    exp.DataType.Type.NVARCHAR,
+})
+
+
+def _table_label(tbl):
+    if isinstance(tbl, exp.Table):
+        return ".".join(p.name for p in tbl.parts if p.name)
+    return str(tbl)
+
+
+def _check_snowflake_ddl(statements, add, loc):
+    """Detect Snowflake destructive text-type ALTERs, DROP+ADD COLUMN, and CLUSTER BY rewrites."""
+    dropped_by_table = {}
+    affected_tables = []
+
+    for stmt in statements:
+        if isinstance(stmt, exp.Alter) and (stmt.args.get("kind") or "").upper() == "TABLE":
+            tbl_name = _table_label(stmt.this)
+            tbl_key = key(tbl_name)
+            if tbl_name:
+                affected_tables.append(tbl_name)
+            dropped_cols = dropped_by_table.setdefault(tbl_key, {})
+            for action in stmt.args.get("actions") or []:
+                if isinstance(action, exp.AlterColumn):
+                    dtype = action.args.get("dtype")
+                    if isinstance(dtype, exp.DataType) and dtype.this in _SNOWFLAKE_TEXT_TYPES:
+                        col_name = action.this.name if hasattr(action.this, "name") else str(action.this)
+                        add(
+                            "QT-SF-REBUILD",
+                            loc(action),
+                            f"ALTER COLUMN {col_name} to Snowflake text type on {tbl_name} can trigger schema-diff rebuilds and AUTOMATIC_CLUSTERING credit burn.",
+                            f"-- Normalize to canonical VARCHAR in schema definitions; avoid STRING/TEXT/VARCHAR(n) churn on {tbl_name}.",
+                        )
+                elif isinstance(action, exp.Drop) and (action.args.get("kind") or "").upper() == "COLUMN":
+                    for col in action.args.get("tables") or ([action.this] if action.this else []):
+                        col_name = col.name if hasattr(col, "name") else str(col)
+                        if col_name:
+                            dropped_cols[key(col_name)] = (col_name, loc(action))
+                elif isinstance(action, exp.ColumnDef):
+                    col_name = action.this.name if hasattr(action.this, "name") else str(action.this)
+                    if col_name and key(col_name) in dropped_cols:
+                        _, drop_line = dropped_cols[key(col_name)]
+                        add(
+                            "QT-SF-REBUILD",
+                            loc(action),
+                            f"DROP COLUMN + ADD COLUMN on {tbl_name}.{col_name} (dropped L{drop_line}) destroys micro-partitions and triggers AUTOMATIC_CLUSTERING re-billing.",
+                            f"-- Avoid DROP+ADD on {tbl_name}.{col_name}; use metadata-only widening or an additive column.",
+                        )
+                elif isinstance(action, (exp.Cluster, getattr(exp, "ClusterProperty", exp.Cluster))):
+                    add(
+                        "QT-SF-REBUILD",
+                        loc(action),
+                        f"ALTER TABLE {tbl_name} CLUSTER BY rewrites micro-partitions and triggers recurring AUTOMATIC_CLUSTERING credits.",
+                        f"-- Check SYSTEM$CLUSTERING_INFORMATION('{tbl_name}') before changing CLUSTER BY.",
+                    )
+        elif isinstance(stmt, exp.Create) and (stmt.kind or "").upper() == "TABLE":
+            if stmt.args.get("replace"):
+                props = stmt.args.get("properties")
+                cluster_types = (exp.Cluster, getattr(exp, "ClusterProperty", exp.Cluster))
+                if props and any(isinstance(p, cluster_types) for p in props.expressions):
+                    tbl_name = _table_label(stmt.this)
+                    add(
+                        "QT-SF-REBUILD",
+                        loc(stmt),
+                        f"CREATE OR REPLACE TABLE {tbl_name} with CLUSTER BY destroys micro-partitions and re-triggers full AUTOMATIC_CLUSTERING billing.",
+                        f"-- Use incremental MERGE / INSERT OVERWRITE instead of CREATE OR REPLACE TABLE on clustered table {tbl_name}.",
+                    )
+    return affected_tables
+
+
 def model_tree(text, dialect):
     statements = parse(text, read=dialect)
     require(len(statements) == 1, "expected a single model query")
@@ -839,7 +941,7 @@ def analyze(uid, node, sql, manifest, catalog, previous=None, *, include_correct
             manifest,
             jinja_fallback=jinja_fallback,
         )
-    tree = model_tree(text, "snowflake")
+    raw_statements = [s for s in parse(text, read="snowflake") if s is not None]
     findings = []
     sources = []
     factor = Decimal(1)
@@ -855,6 +957,41 @@ def analyze(uid, node, sql, manifest, catalog, previous=None, *, include_correct
         if code in CORRECTNESS_RULES:
             finding["category"] = "correctness"
         findings.append(finding)
+
+    # Support Snowflake ALTER TABLE DDL scripts (single or multi-statement DROP+ADD COLUMN migrations)
+    if raw_statements and all(isinstance(s, exp.Alter) for s in raw_statements):
+        affected = _check_snowflake_ddl(raw_statements, add, loc)
+        seen_tables = set()
+        for tbl_name in affected:
+            tk = key(tbl_name)
+            if tk in seen_tables:
+                continue
+            seen_tables.add(tk)
+            gb, _, _, calibrated, rows = catalog.resolve(tbl_name)
+            sources.append(
+                dict(
+                    name=tbl_name,
+                    gb=gb,
+                    gb_scanned=gb if findings else Decimal(0),
+                    bounded=not bool(findings),
+                    calibrated=calibrated,
+                    row_count=rows,
+                )
+            )
+        total = sum((s["gb_scanned"] for s in sources), Decimal(0))
+        return dict(
+            **catalog.quote(uid, warehouse, total, factor),
+            sources=sources,
+            guarded=bool(guards),
+            incremental=incremental,
+            full_refresh=full,
+            compiled=compiled,
+            jinja_fallback=jinja_fallback,
+            findings=sorted(findings, key=lambda x: (x["level"], x["rule"], x["line"])),
+        )
+
+    _check_snowflake_ddl(raw_statements, add, loc)
+    tree = model_tree(text, "snowflake")
 
     scopes = list(traverse_scope(tree))
     if isinstance(tree, exp.Merge):
@@ -886,7 +1023,7 @@ def analyze(uid, node, sql, manifest, catalog, previous=None, *, include_correct
             )
             factor += Decimal("0.5")
         order = select.args.get("order")
-        if order and select.find_ancestor(exp.CTE) and not select.args.get("limit"):
+        if order and is_derived_sort_scope(select) and not select.args.get("limit"):
             unsorted = select.copy()
             unsorted.set("order", None)
             replacement = unsorted.sql(dialect="snowflake", comments=False)
@@ -943,10 +1080,7 @@ def analyze(uid, node, sql, manifest, catalog, previous=None, *, include_correct
                         f"{name} has no recognized pruning predicate.",
                         f"WHERE {column} >= DATEADD(day, -1, CURRENT_DATE())",
                     )
-                if any(
-                    x.is_star and (not isinstance(x, exp.Column) or key(x.table) == key(alias))
-                    for x in select.expressions
-                ):
+                if any(is_unbounded_star(x, alias) for x in select.expressions):
                     add(
                         "SCG008",
                         loc(select),

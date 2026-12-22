@@ -3,7 +3,7 @@
   "name": "io.github.redpeak-software/querytroll-action",
   "title": "QueryTroll SQL Cost Gate",
   "description": "Offline Snowflake & BigQuery SQL/dbt cost and silent-correctness linter over read-only stdio.",
-  "version": "1.0.1",
+  "version": "1.1.0",
   "websiteUrl": "https://querytroll.com",
   "repository": {
     "url": "https://github.com/redpeak-software/querytroll-action",
@@ -14,13 +14,13 @@
       "registryType": "pypi",
       "registryBaseUrl": "https://pypi.org",
       "identifier": "querytroll",
-      "version": "1.0.1",
+      "version": "1.1.0",
       "runtimeHint": "uvx",
       "runtimeArguments": [
         {
           "type": "named",
           "name": "--from",
-          "value": "querytroll==1.0.1"
+          "value": "querytroll==1.1.0"
         },
         {
           "type": "positional",
@@ -50,7 +50,7 @@
           "gate.mcp_server"
         ]
       },
-      "packagingPrerequisite": "Published querytroll==1.0.1 to PyPI with console script querytroll-mcp = gate.mcp_server:main and README marker 'mcp-name: io.github.redpeak-software/querytroll-action'.",
+      "packagingPrerequisite": "Published querytroll==1.1.0 to PyPI with console script querytroll-mcp = querytroll.mcp_server:main and README marker 'mcp-name: io.github.redpeak-software/querytroll-action'.",
       "tools": [
         {
           "name": "querytroll_lint_sql",

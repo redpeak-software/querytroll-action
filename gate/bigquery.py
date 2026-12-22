@@ -2,13 +2,22 @@
 
 from decimal import Decimal as D, ROUND_CEILING
 
-from sqlglot import exp, parse_one
+from sqlglot import exp, parse, parse_one
 from sqlglot.optimizer.scope import traverse_scope
 
 from .cost import Catalog, amount, key, lookback_days, money
 from .inputs import require
-from .sql import (cartesian, filtered_window, line, model_tree, placeholder_column,
-                  table_valued, unwrap_column)
+from .sql import (
+    cartesian,
+    filtered_window,
+    is_derived_sort_scope,
+    is_unbounded_star,
+    line,
+    model_tree,
+    placeholder_column,
+    table_valued,
+    unwrap_column,
+)
 
 MIB = 2**20
 TIB = 2**40
@@ -17,7 +26,16 @@ RULES = {
     "BQ002": ("WARN", "Wide SELECT *", "Read only the columns used downstream."),
     "BQ003": ("BLOCK", "Cartesian join", "Join on a key shared by both inputs."),
     "BQ004": ("BLOCK", "Unpruned MERGE or full refresh", "Bound the partitions being rebuilt."),
-    "BQ005": ("WARN", "Sort inside CTE", "Move ORDER BY to the final query or limit the result."),
+    "BQ005": (
+        "WARN",
+        "Sort inside CTE or subquery",
+        "Move ORDER BY to the final query or limit the result.",
+    ),
+    "QT-BQ-PART": (
+        "BLOCK",
+        "BigQuery CREATE TABLE missing PARTITION BY",
+        "Add PARTITION BY <date_or_timestamp_col> to CREATE TABLE DDL to prevent unpruned downstream scans.",
+    ),
 }
 
 
@@ -132,7 +150,11 @@ class BigQueryCatalog(Catalog):
             or amount(row.get("total_partitions", 0))
             or self.lookup(self.partitioned, key(name))
         )
-        fields = {key(column)} if column else {"_PARTITIONTIME", "_PARTITIONDATE"}
+        fields = (
+            {key(column), "_PARTITIONTIME", "_PARTITIONDATE"}
+            if column
+            else {"_PARTITIONTIME", "_PARTITIONDATE"}
+        )
 
         declared = next((partition_type(spec) for spec in (
             row.get("partition_field"), row.get("partition_by"), row.get("partition_key"), partition
@@ -179,6 +201,8 @@ class BigQueryCatalog(Catalog):
 def analyze_query(
     uid, node, text, cfg, guards, refs, compiled, catalog, previous, manifest, *, jinja_fallback=False
 ):
+    raw_stmts = [s for s in parse(text, read="bigquery") if s is not None]
+    raw_create = raw_stmts[0] if len(raw_stmts) == 1 and isinstance(raw_stmts[0], exp.Create) else None
     tree = model_tree(text, "bigquery")
     findings, sources = [], []
     full = str(cfg.get("full_refresh")).lower() == "true"
@@ -235,12 +259,23 @@ def analyze_query(
                 "-- Filter the partition column against a constant date or range.",
             )
         if select and (source["column_count"] >= 20 or source["gb"] >= 1000):
-            if any(
-                x.is_star and (not isinstance(x, exp.Column) or key(x.table) == key(alias))
-                for x in select.expressions
-            ):
+            if any(is_unbounded_star(x, alias) for x in select.expressions):
                 add("BQ002", select, f"All columns requested from {name}.", "SELECT id, event_date")
         return source
+
+    if raw_create is not None and (raw_create.kind or "").upper() == "TABLE":
+        props = raw_create.args.get("properties")
+        prop_exprs = props.expressions if props else []
+        is_temp = any(isinstance(p, exp.TemporaryProperty) for p in prop_exprs)
+        has_partition = any(isinstance(p, exp.PartitionedByProperty) for p in prop_exprs)
+        if not is_temp and not has_partition:
+            tbl_label = ".".join(p.name for p in raw_create.this.parts if p.name) if isinstance(raw_create.this, exp.Table) else str(raw_create.this)
+            add(
+                "QT-BQ-PART",
+                raw_create,
+                f"CREATE TABLE {tbl_label} has no PARTITION BY clause.",
+                f"CREATE OR REPLACE TABLE `{tbl_label}` PARTITION BY event_date AS ...",
+            )
 
     for scope in traverse_scope(tree):
         select = scope.expression
@@ -252,7 +287,7 @@ def analyze_query(
                     "BQ003", join, "Join can multiply every input row.", "JOIN dim d ON f.id = d.id"
                 )
         order = select.args.get("order")
-        if order and select.find_ancestor(exp.CTE) and not select.args.get("limit"):
+        if order and is_derived_sort_scope(select) and not select.args.get("limit"):
             add(
                 "BQ005",
                 order,
