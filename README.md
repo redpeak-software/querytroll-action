@@ -4,6 +4,8 @@
 [![PyPI](https://img.shields.io/pypi/v/querytroll?logo=pypi)](https://pypi.org/project/querytroll/)
 [![VS Code Marketplace](https://img.shields.io/badge/VS%20Code%20Marketplace-QueryTroll%20SQL%20Cost%20Linter-007ACC?logo=visualstudiocode)](https://marketplace.visualstudio.com/items?itemName=redpeak-software.querytroll-sql-cost-linter)
 [![Open VSX](https://img.shields.io/badge/Open%20VSX-QueryTroll%20SQL%20Cost%20Linter-c160ef)](https://open-vsx.org/extension/redpeak-software/querytroll-sql-cost-linter)
+[![Indexed on TensorBlock MCP Index](https://mcp-index.tensorblock.co/v1/servers/github-redpeak-software-querytroll-action-33fe24a3/badge.svg)](https://www.tensorblock.co/mcp/servers/github-redpeak-software-querytroll-action-33fe24a3)
+
 
 See what a dbt change could cost before merging it. Try three local reports with synthetic Snowflake and BigQuery models. QueryTroll reads local files, runs no SQL, and needs no warehouse login, Python packages or API keys.
 
